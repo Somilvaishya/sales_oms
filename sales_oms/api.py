@@ -1,0 +1,285 @@
+import json
+import math
+import re
+
+import frappe
+from frappe import _
+from frappe.utils import add_days, cint, flt, getdate, now, today
+
+from sales_oms.install import ROLE
+
+MAX_LINES = 500
+MAX_QTY = 1_000_000
+MAX_REMARKS = 500
+UUID = re.compile(r"[A-Za-z0-9-]{8,64}")
+
+
+def guard():
+	frappe.only_for((ROLE, "System Manager"))
+
+
+def settings():
+	doc = frappe.get_cached_doc("OMS Settings")
+	if not doc.company:
+		frappe.throw(_("Set the Company in OMS Settings."))
+	return doc
+
+
+@frappe.whitelist()
+def get_items(since: str | None = None, settings_stamp: str | None = None):
+	"""Items listed in OMS Settings. With `since`, only the changed ones; `codes` is always
+	the full list so the tablet can drop items that were removed or disabled."""
+	guard()
+	conf = settings()
+	stamp = str(conf.modified)
+	server_time = now()
+	if settings_stamp != stamp:
+		since = None
+
+	sync_seconds = max(5, cint(conf.sync_seconds) or 10)
+	rows = {row.item_code: row for row in conf.items}
+	if not rows:
+		return {
+			"sync_seconds": sync_seconds,
+			"items": [],
+			"codes": [],
+			"server_time": server_time,
+			"settings_stamp": stamp,
+			"full": True,
+		}
+
+	items = frappe.get_all(
+		"Item",
+		filters={"name": ["in", list(rows)], "disabled": 0, "is_sales_item": 1, "has_variants": 0},
+		fields=["name", "item_name", "item_group", "image", "stock_uom", "modified"],
+		limit_page_length=0,
+	)
+	codes = [i.name for i in items]
+	changed = [i for i in items if not since or str(i.modified) > since]
+
+	uoms = {}
+	if changed:
+		for d in frappe.get_all(
+			"UOM Conversion Detail",
+			filters={"parenttype": "Item", "parent": ["in", [i.name for i in changed]]},
+			fields=["parent", "uom", "conversion_factor"],
+			order_by="idx",
+			limit_page_length=0,
+		):
+			uoms.setdefault(d.parent, {})[d.uom] = flt(d.conversion_factor)
+
+	out = []
+	for i in changed:
+		factors = uoms.get(i.name, {})
+		factors.setdefault(i.stock_uom, 1.0)
+		default = rows[i.name].default_uom
+		out.append(
+			{
+				"code": i.name,
+				"name": i.item_name,
+				"group": i.item_group,
+				"image": i.image or "",
+				"stock_uom": i.stock_uom,
+				"default_uom": default if default in factors else i.stock_uom,
+				"uoms": factors,
+			}
+		)
+	return {
+		"sync_seconds": sync_seconds,
+		"items": out,
+		"codes": codes,
+		"server_time": server_time,
+		"settings_stamp": stamp,
+		"full": not since,
+	}
+
+
+@frappe.whitelist()
+def get_customers():
+	"""All parties the user may see; the tablet keeps them to search without a connection."""
+	guard()
+	return frappe.get_list(
+		"Customer",
+		filters={"disabled": 0},
+		fields=["name", "customer_name", "territory"],
+		order_by="customer_name",
+		limit_page_length=0,
+	)
+
+
+def order_payload(doc):
+	return {
+		"name": doc.name,
+		"client_uuid": doc.oms_client_uuid,
+		"customer": doc.customer,
+		"customer_name": doc.customer_name,
+		"delivery_date": str(doc.delivery_date or ""),
+		"docstatus": doc.docstatus,
+		"modified": str(doc.modified),
+		"items": [
+			{
+				"row": d.name,
+				"code": d.item_code,
+				"name": d.item_name,
+				"qty": d.qty,
+				"uom": d.uom,
+				"remarks": d.oms_delivery_remarks or "",
+			}
+			for d in doc.items
+		],
+	}
+
+
+def parse_order(order: str | dict):
+	"""Check what the tablet sent before any of it reaches a document."""
+	try:
+		data = json.loads(order) if isinstance(order, str) else order
+	except ValueError:
+		data = None
+	if not isinstance(data, dict) or not UUID.fullmatch(str(data.get("client_uuid") or "")):
+		frappe.throw(_("This order could not be read."))
+	lines = data.get("items")
+	if not data.get("customer") or not lines or not isinstance(lines, list):
+		frappe.throw(_("An order needs a party and at least one item."))
+	if len(lines) > MAX_LINES or not all(isinstance(line, dict) and line.get("code") for line in lines):
+		frappe.throw(_("This order could not be read."))
+	for line in lines:
+		qty = flt(line.get("qty"))
+		if not math.isfinite(qty) or not 0 < qty <= MAX_QTY:
+			frappe.throw(_("Enter a quantity between 0 and {0} for {1}.").format(MAX_QTY, line["code"]))
+		line["qty"] = qty
+		line["remarks"] = str(line.get("remarks") or "")[:MAX_REMARKS]
+	return data
+
+
+def item_uoms(codes: list):
+	"""Units each item may be ordered in: its stock unit and its own conversions."""
+	uoms = {
+		i.name: {i.stock_uom}
+		for i in frappe.get_all("Item", filters={"name": ["in", codes]}, fields=["name", "stock_uom"])
+	}
+	for d in frappe.get_all(
+		"UOM Conversion Detail",
+		filters={"parenttype": "Item", "parent": ["in", codes]},
+		fields=["parent", "uom"],
+	):
+		uoms.setdefault(d.parent, set()).add(d.uom)
+	return uoms
+
+
+@frappe.whitelist(methods=["POST"])
+def save_order(order: str | dict):
+	"""Create or update the draft Sales Order for one tablet order. Safe to repeat:
+	the tablet's `client_uuid` identifies the order."""
+	guard()
+	data = parse_order(order)
+	try:
+		return store_order(data)
+	except frappe.UniqueValidationError:
+		# The same order arrived twice at once and the other request won: update that one.
+		frappe.db.rollback()
+		frappe.clear_messages()
+		return store_order(data)
+
+
+def set_location(doc, default: str | None):
+	"""Sites that require a Location: take the company address from it too. Left alone,
+	ERPNext picks any address linked to the company, and one without a GSTIN refuses the order."""
+	if not doc.meta.has_field("location"):
+		return
+	doc.location = frappe.defaults.get_user_default("Location") or default
+	if not doc.location or not frappe.get_meta("Location").has_field("linked_address"):
+		return
+	address = frappe.db.get_value("Location", doc.location, "linked_address")
+	if not address:
+		return
+	doc.company_address = address
+	if doc.meta.has_field("company_gstin"):
+		doc.company_gstin = frappe.db.get_value("Address", address, "gstin")
+
+
+def store_order(data: dict):
+	lines = data["items"]
+	conf = settings()
+	allowed = {row.item_code for row in conf.items}
+	name = frappe.db.get_value("Sales Order", {"oms_client_uuid": data["client_uuid"]})
+
+	if name:
+		doc = frappe.get_doc("Sales Order", name, for_update=True)
+		doc.check_permission("write")
+		if doc.docstatus != 0:
+			frappe.throw(_("Order {0} is already submitted and cannot be changed.").format(name))
+		if doc.customer != data["customer"]:
+			frappe.throw(_("The party of a saved order cannot be changed."))
+		# Someone else (the accounts team) changed it after the tablet last read it.
+		if doc.modified_by != frappe.session.user and str(doc.modified) != str(data.get("modified") or ""):
+			frappe.throw(
+				_("Order {0} was changed in the office. Load the office copy and edit again.").format(name)
+			)
+	else:
+		doc = frappe.new_doc("Sales Order")
+		doc.update(
+			{
+				"oms_client_uuid": data["client_uuid"],
+				"customer": data["customer"],
+				"company": conf.company,
+				"transaction_date": min(getdate(data.get("order_date") or today()), getdate(today())),
+				"order_type": "Sales",
+			}
+		)
+		if conf.price_list:
+			doc.selling_price_list = conf.price_list
+		set_location(doc, conf.location)
+
+	delivery = data.get("delivery_date") or add_days(doc.transaction_date, cint(conf.delivery_days))
+	if getdate(delivery) < getdate(doc.transaction_date):
+		frappe.throw(_("Delivery date cannot be before the order date."))
+	doc.delivery_date = delivery
+
+	uoms = item_uoms([line["code"] for line in lines])
+	existing = {d.name: d for d in doc.items}
+	doc.set("items", [])
+	for line in lines:
+		code, qty, uom = line["code"], line["qty"], line.get("uom")
+		row = existing.pop(line.get("row"), None)
+		# Keep the saved row (and any rate the accounts team set) unless item or unit changed.
+		if row and row.item_code == code and row.uom == uom:
+			row.qty = qty
+			row.idx = len(doc.items) + 1
+			doc.items.append(row)
+		else:
+			if code not in allowed:
+				frappe.throw(_("Item {0} is not available in the order app.").format(code))
+			if uom not in uoms.get(code, ()):
+				frappe.throw(_("{0} is not a unit of item {1}.").format(uom, code))
+			row = doc.append("items", {"item_code": code, "qty": qty, "uom": uom})
+		row.delivery_date = delivery
+		row.oms_delivery_remarks = line["remarks"]
+
+	doc.save()
+	return order_payload(doc)
+
+
+@frappe.whitelist()
+def get_order(name: str):
+	guard()
+	doc = frappe.get_doc("Sales Order", name)
+	doc.check_permission("read")
+	if not doc.oms_client_uuid:
+		frappe.throw(_("This order was not made in the order app."))
+	return order_payload(doc)
+
+
+@frappe.whitelist()
+def list_orders(txt: str = ""):
+	guard()
+	filters = [["oms_client_uuid", "is", "set"]]
+	if txt.strip():
+		filters.append(["customer_name", "like", "%{}%".format(txt.strip())])
+	return frappe.get_list(
+		"Sales Order",
+		filters=filters,
+		fields=["name", "customer_name", "transaction_date", "docstatus", "total_qty", "oms_client_uuid"],
+		order_by="modified desc",
+		limit_page_length=50,
+	)

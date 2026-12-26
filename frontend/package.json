@@ -1,0 +1,18 @@
+{
+  "name": "sales-oms",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && cp ../sales_oms/public/oms/index.html ../sales_oms/www/oms.html",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.0",
+    "vite": "^6.0.0",
+    "vitest": "^3.2.0"
+  }
+}

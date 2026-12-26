@@ -1,0 +1,100 @@
+import frappe
+from frappe import _
+from frappe.contacts.doctype.address.address import get_address_display, get_default_address
+from frappe.utils import cint, flt, formatdate, today
+from frappe.utils.pdf import get_pdf
+
+SPARE_ROWS = 8
+
+
+def pending_lines(customer: str | None = None, include_drafts: int = 0):
+	"""Undelivered quantity on open orders (one party or all), oldest order first."""
+	filters = {
+		"docstatus": ["in", [0, 1] if include_drafts else [1]],
+		"status": ["not in", ["Closed", "Completed", "On Hold", "Cancelled"]],
+	}
+	if customer:
+		filters["customer"] = customer
+	orders = frappe.get_list(
+		"Sales Order",
+		filters=filters,
+		fields=["name", "customer", "customer_name", "transaction_date", "docstatus"],
+		order_by="transaction_date, name",
+		limit_page_length=0,
+	)
+	if not orders:
+		return []
+	by_name = {o.name: o for o in orders}
+	rows = frappe.get_all(
+		"Sales Order Item",
+		filters={"parent": ["in", list(by_name)], "parenttype": "Sales Order"},
+		fields=[
+			"name as row",
+			"parent",
+			"idx",
+			"item_code",
+			"item_name",
+			"uom",
+			"qty",
+			"delivered_qty",
+			"oms_delivery_remarks",
+		],
+		limit_page_length=0,
+	)
+	lines = []
+	for row in sorted(rows, key=lambda r: (by_name[r.parent].transaction_date, r.parent, r.idx)):
+		pending = flt(row.qty - row.delivered_qty, 3)
+		if pending > 0:
+			order = by_name[row.parent]
+			row.update(
+				pending=pending,
+				date=formatdate(order.transaction_date),
+				docstatus=order.docstatus,
+				customer=order.customer,
+				customer_name=order.customer_name,
+			)
+			lines.append(row)
+	return lines
+
+
+def check_access(ptype: str = "read"):
+	frappe.has_permission("Sales Order", ptype, throw=True)
+	frappe.has_permission("Customer", "read", throw=True)
+
+
+@frappe.whitelist()
+def get_lines():
+	"""Every party's pending lines for the app's screen; drafts included and marked."""
+	check_access()
+	return pending_lines(include_drafts=1)
+
+
+def sheet(customer: str, lines: list):
+	party = frappe.get_doc("Customer", customer)
+	party.check_permission("read")
+	address = party.customer_primary_address or get_default_address("Customer", party.name)
+	return {"party": party, "address": get_address_display(address) if address else "", "lines": lines}
+
+
+@frappe.whitelist()
+def download(customer: str | None = None, include_drafts: int = 0):
+	"""One sheet for a party, or one sheet per party, each starting on a new page."""
+	check_access("print")
+	lines = pending_lines(customer, cint(include_drafts))
+	if not lines:
+		return frappe.respond_as_web_page(_("Nothing pending"), _("No pending orders."), http_status_code=200)
+
+	by_party = {}
+	for line in lines:
+		by_party.setdefault(line.customer, []).append(line)
+	sheets = [
+		sheet(name, rows) for name, rows in sorted(by_party.items(), key=lambda kv: kv[1][0].customer_name)
+	]
+
+	html = frappe.render_template(
+		"sales_oms/templates/pending_sheet.html",
+		{"sheets": sheets, "spare": range(SPARE_ROWS), "printed_on": formatdate(today())},
+	)
+	frappe.local.response.filename = f"Pending {customer or 'all parties'}.pdf".replace("/", "-")
+	frappe.local.response.filecontent = get_pdf(html)
+	frappe.local.response.type = "pdf"

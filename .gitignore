@@ -1,0 +1,7 @@
+*.pyc
+__pycache__/
+*.egg-info
+node_modules/
+# Built from frontend/ by `bench build`
+sales_oms/public/oms/
+sales_oms/www/oms.html

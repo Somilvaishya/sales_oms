@@ -1,0 +1,51 @@
+<meta charset="utf-8">
+<style>
+  body { font-family: sans-serif; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #333; padding: 5px 6px; vertical-align: top; }
+  td.num, th.num { text-align: right; }
+  tr { page-break-inside: avoid; }
+  .spare td { height: 26px; }
+  .head td { border: none; padding: 2px 0; }
+</style>
+{% for sheet in sheets %}
+{% set party = sheet.party %}{% set address = sheet.address %}{% set lines = sheet.lines %}
+<div {% if not loop.first %}style="page-break-before: always"{% endif %}>
+<h3 style="margin: 0 0 6px">PENDING ORDER SHEET</h3>
+<table class="head" style="margin-bottom: 8px">
+  <tr>
+    <td style="width: 60%">
+      <b style="font-size: 15px">{{ party.customer_name | e }}</b><br>
+      {{ address }}
+      {% if party.mobile_no %}Mobile: {{ party.mobile_no | e }}<br>{% endif %}
+      {% if party.gstin and party.gstin not in address %}GSTIN: {{ party.gstin | e }}{% endif %}
+    </td>
+    <td>
+      Date: {{ printed_on }}<br><br>
+      Vehicle No.: ______________________<br><br>
+      Driver / Transport: ________________
+    </td>
+  </tr>
+</table>
+<table>
+  <thead>
+    <tr><th>#</th><th>Order / Date</th><th>Item</th><th>Remarks</th><th class="num">Pending</th><th>Unit</th><th style="width: 80px">Loaded</th></tr>
+  </thead>
+  <tbody>
+    {% for row in lines %}
+    <tr>
+      <td>{{ loop.index }}</td>
+      <td>{{ row.parent }}<br>{{ row.date }}</td>
+      <td>{{ row.item_name | e }}<br><small>{{ row.item_code | e }}</small></td>
+      <td>{{ (row.oms_delivery_remarks or "") | e }}</td>
+      <td class="num">{{ "%g" | format(row.pending) }}</td>
+      <td>{{ row.uom | e }}</td>
+      <td></td>
+    </tr>
+    {% endfor %}
+    {% for i in spare %}<tr class="spare"><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>{% endfor %}
+  </tbody>
+</table>
+<p style="margin-top: 36px">Loaded by: ____________________ &nbsp;&nbsp;&nbsp; Checked by: ____________________</p>
+</div>
+{% endfor %}

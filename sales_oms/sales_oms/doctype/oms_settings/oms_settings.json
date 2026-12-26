@@ -1,0 +1,74 @@
+{
+ "actions": [],
+ "creation": "2026-12-26 00:00:00.000000",
+ "modified": "2026-12-26 03:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "links": [],
+ "module": "Sales OMS",
+ "name": "OMS Settings",
+ "owner": "Administrator",
+ "modified_by": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "field_order": [
+  "company",
+  "price_list",
+  "location",
+  "sync_seconds",
+  "delivery_days",
+  "items"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "price_list",
+   "fieldtype": "Link",
+   "label": "Price List",
+   "options": "Price List",
+   "description": "Used for new app orders. Leave empty to use ERPNext's default."
+  },
+  {
+   "fieldname": "location",
+   "fieldtype": "Link",
+   "label": "Default Location",
+   "options": "Location",
+   "description": "For sites that require a Location. The user's own default Location wins."
+  },
+  {
+   "fieldname": "sync_seconds",
+   "fieldtype": "Int",
+   "label": "Sync every (seconds)",
+   "default": "10",
+   "non_negative": 1,
+   "description": "How often the tablet sends waiting orders and fetches changed items. Minimum 5."
+  },
+  {
+   "fieldname": "delivery_days",
+   "fieldtype": "Int",
+   "label": "Delivery Days",
+   "default": "3"
+  },
+  {
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Items shown in the app",
+   "options": "OMS Item"
+  }
+ ],
+ "issingle": 1
+}
