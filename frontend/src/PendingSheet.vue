@@ -11,7 +11,7 @@ const party = ref(null); // null = all parties
 const lines = shallowRef([]); // thousands of read-only rows
 const STEP = 100;
 const limit = ref(STEP);
-const drafts = ref(true);
+const drafts = ref(false);
 const busy = ref(true);
 const error = ref("");
 
@@ -80,6 +80,7 @@ const pdfUrl = computed(() => {
     <header class="bar">
       <button @click="$emit('close')">&#8592;</button>
       <strong>Pending Sheet</strong>
+      <label class="check"><input type="checkbox" v-model="drafts" /> Include drafts</label>
       <div class="party grow">
         <input v-model="text" :placeholder="party?.customer_name || 'All parties - tap to filter'" @focus="listOpen = true" @input="listOpen = true" />
         <ul v-if="parties.length">
@@ -87,9 +88,8 @@ const pdfUrl = computed(() => {
         </ul>
       </div>
       <button v-if="party || listOpen" @click="pick(null)">All parties</button>
-      <label class="check"><input type="checkbox" v-model="drafts" /> Include drafts</label>
-      <a v-if="orders.length && net.online" class="btn primary" :href="pdfUrl" target="_blank">Download PDF</a>
-      <button v-else class="primary" disabled>Download PDF</button>
+      <a v-if="orders.length && net.online" class="btn primary download" :href="pdfUrl" target="_blank">Download PDF</a>
+      <button v-else class="primary download" disabled>Download PDF</button>
     </header>
     <p v-if="error" class="banner">{{ error }}</p>
     <div class="scroll" @scroll.passive="onScroll">
