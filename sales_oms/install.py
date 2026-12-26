@@ -6,6 +6,11 @@ ROLE = "OMS User"
 
 
 def after_install():
+	setup_fields()
+	setup_role()
+
+
+def setup_fields():
 	create_custom_fields(
 		{
 			"Sales Order": [
@@ -29,9 +34,18 @@ def after_install():
 					insert_after="description",
 				),
 			],
+			"Sales Person": [
+				dict(
+					fieldname="oms_user",
+					label="OMS User",
+					fieldtype="Link",
+					options="User",
+					insert_after="employee",
+					description="This user sees the customers of this Sales Person in the order app.",
+				),
+			],
 		}
 	)
-	setup_role()
 
 
 def setup_role():

@@ -4,6 +4,8 @@ from frappe.contacts.doctype.address.address import get_address_display, get_def
 from frappe.utils import cint, flt, formatdate, today
 from frappe.utils.pdf import get_pdf
 
+from sales_oms.scope import check_customer, my_customers
+
 SPARE_ROWS = 8
 
 
@@ -15,7 +17,14 @@ def pending_lines(customer: str | None = None, include_drafts: int = 0):
 		"status": ["not in", ["Closed", "Completed", "On Hold", "Cancelled"]],
 	}
 	if customer:
+		check_customer(customer)
 		filters["customer"] = customer
+	else:
+		mine = my_customers()
+		if mine is not None:
+			if not mine:
+				return []
+			filters["customer"] = ["in", list(mine)]
 	orders = frappe.get_list(
 		"Sales Order",
 		filters=filters,

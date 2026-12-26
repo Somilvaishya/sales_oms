@@ -282,7 +282,14 @@ app_license = "mit"
 
 required_apps = ["erpnext"]
 doctype_js = {"Customer": "public/js/customer.js"}
-has_permission = {"Sales Order": "sales_oms.permissions.sales_order"}
+has_permission = {
+	"Sales Order": "sales_oms.permissions.sales_order",
+	"Customer": "sales_oms.permissions.customer",
+}
+permission_query_conditions = {
+	"Sales Order": "sales_oms.permissions.sales_order_query",
+	"Customer": "sales_oms.permissions.customer_query",
+}
 doc_events = {
 	"Sales Order": {
 		"before_insert": "sales_oms.events.sales_order_before_insert",

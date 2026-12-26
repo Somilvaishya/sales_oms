@@ -8,6 +8,7 @@ from frappe import _
 from frappe.utils import add_days, cint, flt, getdate, now, today
 
 from sales_oms.install import ROLE
+from sales_oms.scope import check_customer, my_customers
 
 MAX_LINES = 500
 MAX_QTY = 1_000_000
@@ -97,11 +98,17 @@ def get_items(since: str | None = None, settings_stamp: str | None = None):
 
 @frappe.whitelist()
 def get_customers():
-	"""All parties the user may see; the tablet keeps them to search without a connection."""
+	"""The user's own parties; the tablet keeps them to search without a connection."""
 	guard()
+	filters = {"disabled": 0}
+	mine = my_customers()
+	if mine is not None:
+		if not mine:
+			return []
+		filters["name"] = ["in", list(mine)]
 	return frappe.get_list(
 		"Customer",
-		filters={"disabled": 0},
+		filters=filters,
 		fields=["name", "customer_name", "territory"],
 		order_by="customer_name",
 		limit_page_length=0,
@@ -217,6 +224,7 @@ def add_tax_rows(doc):
 
 
 def store_order(data: dict):
+	check_customer(data["customer"])
 	lines = data["items"]
 	conf = settings()
 	allowed = {row.item_code for row in conf.items}
@@ -291,6 +299,7 @@ def get_order(name: str):
 	doc.check_permission("read")
 	if not doc.oms_client_uuid:
 		frappe.throw(_("This order was not made in the order app."))
+	check_customer(doc.customer)
 	return order_payload(doc)
 
 
@@ -298,6 +307,11 @@ def get_order(name: str):
 def list_orders(txt: str = ""):
 	guard()
 	filters = [["oms_client_uuid", "is", "set"]]
+	mine = my_customers()
+	if mine is not None:
+		if not mine:
+			return []
+		filters.append(["customer", "in", list(mine)])
 	if txt.strip():
 		filters.append(["customer_name", "like", "%{}%".format(txt.strip())])
 	return frappe.get_list(
