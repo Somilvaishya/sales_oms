@@ -36,7 +36,8 @@ small { display: block; color: #475569; font-size: 14px; }
 .order.dropping { outline: 3px dashed #0b3d91; outline-offset: -3px; background: #eff6ff; }
 .line { padding: 8px; border-bottom: 1px solid #e2e8f0; }
 .line .row { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
-.line > input { width: 100%; }
+.remarks { display: flex; gap: 8px; }
+.remarks button { white-space: nowrap; }
 .qty { width: 72px; text-align: center; font-size: 20px; font-weight: 700; }
 .line select { max-width: 100px; }
 .del { color: #b91c1c; margin-left: 4px; }

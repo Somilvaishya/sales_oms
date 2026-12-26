@@ -31,7 +31,12 @@ const shown = computed(() => {
     (i) => (!group.value || i.group === group.value) && (!q || i.find.includes(q)),
   );
 });
-const inOrder = computed(() => Object.fromEntries(order.value.items.map((l) => [l.code, l.qty])));
+// The badge on a tile adds up all the lines of that item.
+const inOrder = computed(() => {
+  const sum = {};
+  for (const l of order.value.items) sum[l.code] = (sum[l.code] || 0) + (Number(l.qty) || 0);
+  return sum;
+});
 const total = computed(() => order.value.items.reduce((sum, l) => sum + (Number(l.qty) || 0), 0));
 const uomsOf = (line) => Object.keys(catalogue.items[line.code]?.uoms || { [line.uom]: 1 });
 
@@ -71,13 +76,20 @@ async function print() {
 }
 
 // ---- lines
+// Tapping an item again raises its latest line.
 function add(code) {
-  const line = order.value.items.find((l) => l.code === code);
+  const line = order.value.items.findLast((l) => l.code === code);
   if (line) line.qty = Number(line.qty) + 1;
   else {
     const item = catalogue.items[code];
     order.value.items.push({ code, name: item.name, qty: 1, uom: item.default_uom, remarks: "" });
   }
+  changed();
+}
+// Another line of the same item, for a second colour.
+function addLine(index) {
+  const { code, name, uom } = order.value.items[index];
+  order.value.items.splice(index + 1, 0, { code, name, qty: 1, uom, remarks: "" });
   changed();
 }
 function step(line, by) {
@@ -96,9 +108,7 @@ function remove(index) {
 }
 function undo() {
   const { line, index } = removed.value;
-  const same = order.value.items.find((l) => l.code === line.code);
-  if (same) same.qty = Number(same.qty) + Number(line.qty);
-  else order.value.items.splice(index, 0, line);
+  order.value.items.splice(index, 0, line);
   removed.value = null;
   changed();
 }
@@ -248,7 +258,10 @@ onBeforeUnmount(() => {
               </select>
               <button class="del" aria-label="Remove item" @click="remove(index)">&#10005;</button>
             </div>
-            <input v-model="line.remarks" maxlength="500" placeholder="Delivery remarks (colour etc.)" @input="changed" />
+            <div class="remarks">
+              <input v-model="line.remarks" class="grow" maxlength="500" placeholder="Delivery remarks (colour etc.)" @input="changed" />
+              <button aria-label="Add another line of this item" @click="addLine(index)">+ Colour</button>
+            </div>
           </div>
         </div>
         <p v-if="removed" class="undo">{{ removed.line.name }} removed <button @click="undo">Undo</button></p>
