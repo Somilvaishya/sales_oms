@@ -283,5 +283,10 @@ app_license = "mit"
 required_apps = ["erpnext"]
 doctype_js = {"Customer": "public/js/customer.js"}
 has_permission = {"Sales Order": "sales_oms.permissions.sales_order"}
-doc_events = {"Sales Order": {"before_insert": "sales_oms.events.sales_order_before_insert"}}
+doc_events = {
+	"Sales Order": {
+		"before_insert": "sales_oms.events.sales_order_before_insert",
+		"before_submit": "sales_oms.events.sales_order_before_submit",
+	}
+}
 after_install = "sales_oms.install.after_install"
