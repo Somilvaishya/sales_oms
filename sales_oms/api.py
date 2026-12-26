@@ -3,6 +3,7 @@ import math
 import re
 
 import frappe
+from erpnext.controllers.accounts_controller import get_taxes_and_charges
 from frappe import _
 from frappe.utils import add_days, cint, flt, getdate, now, today
 
@@ -206,6 +207,15 @@ def set_location(doc, default: str | None):
 		doc.company_gstin = frappe.db.get_value("Address", address, "gstin")
 
 
+def add_tax_rows(doc):
+	"""ERPNext picks the tax template on the server, but its rows are filled in by the Desk
+	form. Without them a same-state order is saved with no GST at all."""
+	doc.run_method("set_missing_values")
+	if doc.taxes_and_charges and not doc.taxes:
+		for row in get_taxes_and_charges("Sales Taxes and Charges Template", doc.taxes_and_charges):
+			doc.append("taxes", row)
+
+
 def store_order(data: dict):
 	lines = data["items"]
 	conf = settings()
@@ -269,6 +279,7 @@ def store_order(data: dict):
 		row.delivery_date = delivery
 		row.oms_delivery_remarks = line["remarks"]
 
+	add_tax_rows(doc)
 	doc.save()
 	return order_payload(doc)
 
