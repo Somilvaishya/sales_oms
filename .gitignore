@@ -5,3 +5,6 @@ node_modules/
 # Built from frontend/ by `bench build`
 sales_oms/public/oms/
 sales_oms/www/oms.html
+# Tests stay local
+sales_oms/tests/
+frontend/test/

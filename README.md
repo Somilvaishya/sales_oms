@@ -20,7 +20,4 @@ Installing the PWA needs HTTPS (or localhost).
 
 ## Develop
 
-    cd apps/sales_oms/frontend && npm test && npm run build
-    bench --site <test site> run-tests --app sales_oms
-
-Run the tests only on a throwaway site.
+    cd apps/sales_oms/frontend && npm run build
