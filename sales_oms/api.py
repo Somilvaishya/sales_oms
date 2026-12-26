@@ -182,6 +182,14 @@ def save_order(order: str | dict):
 		return store_order(data)
 
 
+def price_list_for(customer: str, default: str | None):
+	"""The party's own price list; OMS Settings' only when the party has none that can be used."""
+	own = frappe.db.get_value("Customer", customer, "default_price_list")
+	if own and frappe.db.get_value("Price List", {"name": own, "enabled": 1, "selling": 1}):
+		return own
+	return default
+
+
 def set_location(doc, default: str | None):
 	"""Sites that require a Location: take the company address from it too. Left alone,
 	ERPNext picks any address linked to the company, and one without a GSTIN refuses the order."""
@@ -227,8 +235,13 @@ def store_order(data: dict):
 				"order_type": "Sales",
 			}
 		)
-		if conf.price_list:
-			doc.selling_price_list = conf.price_list
+		# A party billed in another currency (export) is ordered in that currency.
+		currency = frappe.db.get_value("Customer", data["customer"], "default_currency")
+		if currency:
+			doc.currency = currency
+		price_list = price_list_for(data["customer"], conf.price_list)
+		if price_list:
+			doc.selling_price_list = price_list
 		set_location(doc, conf.location)
 
 	delivery = data.get("delivery_date") or add_days(doc.transaction_date, cint(conf.delivery_days))
