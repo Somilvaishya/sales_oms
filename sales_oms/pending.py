@@ -9,7 +9,7 @@ from sales_oms.scope import check_customer, my_customers
 SPARE_ROWS = 8
 
 
-def pending_lines(customer: str | None = None, include_drafts: int = 0):
+def pending_lines(customer: str | None = None, include_drafts: int = 0, order: str | None = None):
 	"""Lines of the open orders that still have something to deliver (one party or all),
 	oldest order first. Their fully delivered lines come after all the pending ones."""
 	filters = {
@@ -25,6 +25,8 @@ def pending_lines(customer: str | None = None, include_drafts: int = 0):
 			if not mine:
 				return []
 			filters["customer"] = ["in", list(mine)]
+	if order:
+		filters["name"] = order
 	orders = frappe.get_list(
 		"Sales Order",
 		filters=filters,
@@ -91,10 +93,10 @@ def sheet(customer: str, lines: list):
 
 
 @frappe.whitelist()
-def download(customer: str | None = None, include_drafts: int = 0):
-	"""One sheet for a party, or one sheet per party, each starting on a new page."""
+def download(customer: str | None = None, include_drafts: int = 0, order: str | None = None):
+	"""One sheet for an order or a party, or one sheet per party, each starting on a new page."""
 	check_access("print")
-	lines = pending_lines(customer, cint(include_drafts))
+	lines = pending_lines(customer, cint(include_drafts), order)
 	if not lines:
 		return frappe.respond_as_web_page(_("Nothing pending"), _("No pending orders."), http_status_code=200)
 
@@ -109,6 +111,6 @@ def download(customer: str | None = None, include_drafts: int = 0):
 		"sales_oms/templates/pending_sheet.html",
 		{"sheets": sheets, "spare": range(SPARE_ROWS), "printed_on": formatdate(today())},
 	)
-	frappe.local.response.filename = f"Pending {customer or 'all parties'}.pdf".replace("/", "-")
+	frappe.local.response.filename = f"Pending {order or customer or 'all parties'}.pdf".replace("/", "-")
 	frappe.local.response.filecontent = get_pdf(html)
 	frappe.local.response.type = "pdf"

@@ -68,6 +68,9 @@ onMounted(async () => {
   busy.value = false;
 });
 
+// The sheet of one order, from its row.
+const orderPdfUrl = (o) =>
+  `/api/method/sales_oms.pending.download?${new URLSearchParams({ order: o.name, include_drafts: o.draft ? 1 : 0 })}`;
 const pdfUrl = computed(() => {
   const query = new URLSearchParams({ include_drafts: drafts.value ? 1 : 0 });
   if (party.value) query.set("customer", party.value.name);
@@ -95,17 +98,18 @@ const pdfUrl = computed(() => {
     <div class="scroll" @scroll.passive="onScroll">
       <p v-if="busy" class="hint">Loading...</p>
       <table v-else-if="orders.length" class="orders">
-        <thead><tr><th>Order / Date</th><th>Party</th><th class="num">Items</th><th class="num">Pending</th><th></th></tr></thead>
+        <thead><tr><th>Order / Date</th><th>Party</th><th class="num">Items</th><th class="num">Pending</th><th></th><th></th></tr></thead>
         <tbody v-for="o in visible" :key="o.name">
           <tr class="so" :class="{ on: opened.has(o.name) }" tabindex="0" :aria-expanded="opened.has(o.name)" @click="toggle(o.name)" @keydown.enter.prevent="toggle(o.name)">
             <td>{{ o.name }}<small>{{ o.date }}{{ o.draft ? " · Draft" : "" }}</small></td>
             <td>{{ o.customer_name }}</td>
             <td class="num">{{ o.lines.length }}</td>
             <td class="num">{{ o.total }}</td>
+            <td class="num"><a v-if="net.online" class="btn" :href="orderPdfUrl(o)" target="_blank" @click.stop @keydown.enter.stop>PDF</a></td>
             <td class="num arrow">{{ opened.has(o.name) ? "▲" : "▼" }}</td>
           </tr>
           <tr v-if="opened.has(o.name)" class="detail">
-            <td colspan="5">
+            <td colspan="6">
               <table>
                 <thead><tr><th>Item</th><th>Remarks</th><th class="num">Ordered</th><th class="num">Delivered</th><th class="num">Pending</th><th>Unit</th></tr></thead>
                 <tbody>
