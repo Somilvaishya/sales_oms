@@ -124,6 +124,7 @@ def order_payload(doc):
 		"delivery_date": str(doc.delivery_date or ""),
 		"docstatus": doc.docstatus,
 		"modified": str(doc.modified),
+		"transaction_date": str(doc.transaction_date),
 		"items": [
 			{
 				"row": d.name,
@@ -223,30 +224,51 @@ def add_tax_rows(doc):
 			doc.append("taxes", row)
 
 
+def open_draft(customer: str, **kwargs):
+	"""The party's one draft from the app, if it has one."""
+	return frappe.db.get_value(
+		"Sales Order",
+		{"customer": customer, "docstatus": 0, "oms_order": 1},
+		order_by="modified desc",
+		**kwargs,
+	)
+
+
+def draft_to_join(data: dict):
+	"""For an order the server has not seen as its own: the draft its lines belong in."""
+	# Two tablets saving for one party must not both find no draft.
+	frappe.db.get_value("Customer", data["customer"], "name", for_update=True)
+	# Its lines may already be in a draft that has been submitted since (the reply was lost).
+	sent = frappe.db.get_value(
+		"Sales Order Item", {"oms_source_id": data["client_uuid"], "docstatus": 1}, "parent"
+	)
+	if sent:
+		frappe.throw(_("Order {0} is already submitted and cannot be changed.").format(sent))
+	return open_draft(data["customer"], for_update=True)
+
+
 def store_order(data: dict):
 	check_customer(data["customer"])
 	lines = data["items"]
+	source = data["client_uuid"]
 	conf = settings()
 	allowed = {row.item_code for row in conf.items}
-	name = frappe.db.get_value("Sales Order", {"oms_client_uuid": data["client_uuid"]})
+	name = frappe.db.get_value("Sales Order", {"oms_client_uuid": source})
+	join = None if name else draft_to_join(data)
 
-	if name:
-		doc = frappe.get_doc("Sales Order", name, for_update=True)
+	if name or join:
+		doc = frappe.get_doc("Sales Order", name or join, for_update=True)
 		doc.check_permission("write")
 		if doc.docstatus != 0:
 			frappe.throw(_("Order {0} is already submitted and cannot be changed.").format(name))
 		if doc.customer != data["customer"]:
 			frappe.throw(_("The party of a saved order cannot be changed."))
-		# Someone else (the accounts team) changed it after the tablet last read it.
-		if doc.modified_by != frappe.session.user and str(doc.modified) != str(data.get("modified") or ""):
-			frappe.throw(
-				_("Order {0} was changed in the office. Load the office copy and edit again.").format(name)
-			)
 	else:
 		doc = frappe.new_doc("Sales Order")
 		doc.update(
 			{
-				"oms_client_uuid": data["client_uuid"],
+				"oms_client_uuid": source,
+				"oms_order": 1,
 				"customer": data["customer"],
 				"company": conf.company,
 				"transaction_date": min(getdate(data.get("order_date") or today()), getdate(today())),
@@ -262,14 +284,42 @@ def store_order(data: dict):
 			doc.selling_price_list = price_list
 		set_location(doc, conf.location)
 
-	delivery = data.get("delivery_date") or add_days(doc.transaction_date, cint(conf.delivery_days))
-	if getdate(delivery) < getdate(doc.transaction_date):
-		frappe.throw(_("Delivery date cannot be before the order date."))
-	doc.delivery_date = delivery
+	if join:
+		# The draft keeps its own lines and dates; this order's lines are added to it.
+		delivery = doc.delivery_date
+		kept = [d for d in doc.items if d.oms_source_id != source]
+		# Sent before and the reply was lost: replace those lines instead of adding them twice.
+		earlier = [d for d in doc.items if d.oms_source_id == source]
+		existing = {}
+		for line, row in zip(lines, earlier, strict=False):
+			line["row"] = row.name
+			existing[row.name] = row
+	else:
+		# Someone else (the accounts team) changed it after the tablet last read it, or
+		# another tablet added lines to it that this one has never seen.
+		known = {line.get("row") for line in lines}
+		unseen = any(d.oms_source_id and d.name not in known for d in doc.items)
+		if (
+			name
+			and (doc.modified_by != frappe.session.user or unseen)
+			and str(doc.modified) != str(data.get("modified") or "")
+		):
+			frappe.throw(
+				_("Order {0} was changed in the office. Load the office copy and edit again.").format(name)
+			)
+		delivery = data.get("delivery_date") or add_days(doc.transaction_date, cint(conf.delivery_days))
+		if getdate(delivery) < getdate(doc.transaction_date):
+			frappe.throw(_("Delivery date cannot be before the order date."))
+		doc.delivery_date = delivery
+		kept = []
+		existing = {d.name: d for d in doc.items}
 
 	uoms = item_uoms([line["code"] for line in lines])
-	existing = {d.name: d for d in doc.items}
 	doc.set("items", [])
+	for row in kept:
+		row.idx = len(doc.items) + 1
+		doc.items.append(row)
+	added = []
 	for line in lines:
 		code, qty, uom = line["code"], line["qty"], line.get("uom")
 		row = existing.pop(line.get("row"), None)
@@ -284,11 +334,31 @@ def store_order(data: dict):
 			if uom not in uoms.get(code, ()):
 				frappe.throw(_("{0} is not a unit of item {1}.").format(uom, code))
 			row = doc.append("items", {"item_code": code, "qty": qty, "uom": uom})
+			if join:
+				row.oms_source_id = source
 		row.delivery_date = delivery
 		row.oms_delivery_remarks = line["remarks"]
+		added.append(row)
 
 	add_tax_rows(doc)
 	doc.save()
+	result = order_payload(doc)
+	if join:
+		# Which of the rows are the ones just sent, so the tablet can tell them from the rest.
+		result["joined"] = [row.name for row in added]
+	return result
+
+
+@frappe.whitelist()
+def get_draft(customer: str):
+	"""The party's open app draft, for the tablet to continue instead of starting another."""
+	guard()
+	check_customer(customer)
+	name = open_draft(customer)
+	if not name:
+		return None
+	doc = frappe.get_doc("Sales Order", name)
+	doc.check_permission("write")
 	return order_payload(doc)
 
 

@@ -53,7 +53,13 @@ async function send(order) {
   const asked = order.delivery_date;
   net.sending = order.client_uuid;
   try {
+    const sent = [...order.items];
     const res = await call("sales_oms.api.save_order", { order: JSON.stringify(order) });
+    if (res.joined) {
+      join(order, sent, res, rev);
+      Object.assign(net, { online: true, auth: false });
+      return true;
+    }
     order.name = res.name;
     order.modified = res.modified;
     // A date picked while this was on the way must not be undone.
@@ -76,6 +82,44 @@ async function send(order) {
   } finally {
     net.sending = "";
     persist();
+  }
+}
+
+// The party already had a draft, so the lines went into it: this order becomes that draft.
+function join(order, sent, res, rev) {
+  sent.forEach((line, i) => (line.row = res.joined[i]));
+  const rest = res.items.filter((r) => !res.joined.includes(r.row));
+  const held = orders[res.client_uuid];
+  // A copy of that draft with its own unsent changes is kept, and takes these lines too.
+  if (held && held !== order && unsent(held)) {
+    const has = new Set(held.items.map((l) => l.row));
+    held.items.push(...res.items.filter((r) => !has.has(r.row)));
+    held.modified = res.modified;
+    delete orders[order.client_uuid];
+    return;
+  }
+  delete orders[order.client_uuid];
+  order.items.unshift(...rest);
+  Object.assign(order, {
+    client_uuid: res.client_uuid, name: res.name, modified: res.modified,
+    delivery_date: res.delivery_date, order_date: res.transaction_date,
+    synced: rev, error: "",
+  });
+  orders[res.client_uuid] = order;
+}
+
+// The open draft of a party, if it has one: an order is added to it, not started beside it.
+export async function draftFor(customer, current) {
+  const local = () => mine().find((o) => o !== current && o.customer === customer && unsent(o));
+  try {
+    const res = await call("sales_oms.api.get_draft", { customer });
+    if (!res) return local();
+    const held = orders[res.client_uuid];
+    return held && unsent(held) ? held : fromServer(res);
+  } catch (e) {
+    if (e.offline) net.online = false;
+    // Offline only an order still on the tablet is safe to continue; the server joins the rest.
+    return local();
   }
 }
 

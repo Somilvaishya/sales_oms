@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { call } from "./api";
 import { catalogue, customers } from "./catalogue";
-import { blankOrder, complete, fromServer, mine, net, orders, persist as persistAll, push, touch, unsent } from "./store";
+import { blankOrder, complete, draftFor, fromServer, mine, net, orders, persist as persistAll, push, touch, unsent } from "./store";
 
 const props = defineProps({ target: Object });
 const emit = defineEmits(["close"]);
@@ -132,11 +132,31 @@ const parties = computed(() => {
   const q = partyText.value.trim().toLowerCase();
   return customers.list.filter((c) => !q || `${c.name} ${c.customer_name}`.toLowerCase().includes(q)).slice(0, 20);
 });
-function pickParty(p) {
-  order.value.customer = p.name;
-  order.value.customer_name = p.customer_name;
+const joined = ref("");
+const finding = ref(false);
+// A party has one open draft: choosing it opens that draft, with anything added so far.
+async function pickParty(p) {
   partyOpen.value = false;
   partyText.value = "";
+  finding.value = true;
+  // Without a party nothing is sent while we look.
+  order.value.customer = "";
+  order.value.customer_name = p.customer_name;
+  const draft = await draftFor(p.name, order.value);
+  finding.value = false;
+  if (draft) {
+    const added = order.value.items.map(({ row, ...line }) => line);
+    delete orders[order.value.client_uuid];
+    persistAll();
+    order.value = draft;
+    joined.value = draft.name || "on this tablet";
+    if (!added.length) return;
+    draft.items.push(...added);
+  } else {
+    order.value.customer = p.name;
+    order.value.customer_name = p.customer_name;
+    if (!order.value.items.length) return;
+  }
   changed();
 }
 
@@ -222,7 +242,8 @@ onBeforeUnmount(() => {
     </p>
     <p v-else-if="net.auth" class="banner">Your login has ended. Go back and login again; this order is kept.</p>
     <p v-else-if="!net.online" class="banner warn">No internet. This order is kept on the tablet and sent when it returns.</p>
-    <p v-else-if="order.items.length && !order.customer" class="banner warn">Select a party to save this order.</p>
+    <p v-else-if="order.items.length && !order.customer && !finding" class="banner warn">Select a party to save this order.</p>
+    <p v-else-if="joined" class="banner">This party already has an open order ({{ joined }}). Items are added to it.</p>
     <p v-else-if="missingQty" class="banner warn">Enter a quantity for every item to save this order.</p>
 
     <main v-if="!loading && !(loadError && !order.name)" class="panes">

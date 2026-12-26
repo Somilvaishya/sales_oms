@@ -24,6 +24,15 @@ def setup_fields():
 					print_hide=1,
 					insert_after="order_type",
 				),
+				dict(
+					fieldname="oms_order",
+					label="This order is from OMS",
+					fieldtype="Check",
+					read_only=1,
+					no_copy=1,
+					print_hide=1,
+					insert_after="oms_client_uuid",
+				),
 			],
 			"Sales Order Item": [
 				dict(
@@ -32,6 +41,17 @@ def setup_fields():
 					fieldtype="Small Text",
 					in_list_view=1,
 					insert_after="description",
+				),
+				# Which tablet order a line came from, when it joined another order's draft.
+				dict(
+					fieldname="oms_source_id",
+					label="OMS Source ID",
+					fieldtype="Data",
+					hidden=1,
+					read_only=1,
+					no_copy=1,
+					print_hide=1,
+					insert_after="oms_delivery_remarks",
 				),
 			],
 			"Sales Person": [
