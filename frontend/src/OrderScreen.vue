@@ -71,7 +71,7 @@ async function leave() {
 async function print() {
   if (!(await save()) || !order.value.name) return;
   window.open(
-    `/api/method/frappe.utils.print_format.download_pdf?doctype=Sales%20Order&name=${encodeURIComponent(order.value.name)}&format=OMS%20Sales%20Order`,
+    `/api/method/frappe.utils.print_format.download_pdf?doctype=Sales%20Order&name=${encodeURIComponent(order.value.name)}`,
   );
 }
 

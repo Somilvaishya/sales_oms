@@ -64,7 +64,7 @@ async function logout() {
   location.reload();
 }
 const printUrl = (name) =>
-  `/api/method/frappe.utils.print_format.download_pdf?doctype=Sales%20Order&name=${encodeURIComponent(name)}&format=OMS%20Sales%20Order`;
+  `/api/method/frappe.utils.print_format.download_pdf?doctype=Sales%20Order&name=${encodeURIComponent(name)}`;
 </script>
 
 <template>
