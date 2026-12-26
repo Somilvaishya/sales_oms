@@ -1,6 +1,6 @@
 # Sales OMS
 
-A tablet app for taking sales orders into ERPNext (Frappe v16). It opens at `/oms` and can be installed as a PWA.
+A tablet app for taking sales orders into ERPNext (Frappe v15 and v16). It opens at `/oms` and can be installed as a PWA.
 
 - Tap or hold-and-drag items, quantities, units and delivery remarks
 - Orders are kept on the tablet and sent on a timer, so they can be taken without a connection

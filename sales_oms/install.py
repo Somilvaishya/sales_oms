@@ -48,3 +48,10 @@ def setup_role():
 		add_permission(doctype, ROLE, 0)
 		for right in extra:
 			update_permission_property(doctype, ROLE, 0, right, 1)
+
+	# v15 checks the receivable account while an order is saved. "Select" without "read"
+	# satisfies it and keeps the chart of accounts closed to the app user.
+	if int(frappe.__version__.split(".")[0]) < 16:
+		add_permission("Account", ROLE, 0)
+		update_permission_property("Account", ROLE, 0, "select", 1)
+		update_permission_property("Account", ROLE, 0, "read", 0)
