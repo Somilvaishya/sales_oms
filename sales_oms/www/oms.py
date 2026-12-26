@@ -1,5 +1,7 @@
 import frappe
 
+from sales_oms import login
+
 no_cache = 1
 
 
@@ -8,3 +10,5 @@ def get_context(context):
 	context.csrf_token = "" if frappe.session.user == "Guest" else frappe.sessions.get_csrf_token()
 	frappe.db.commit()
 	context.user = frappe.session.user
+	# Shown also to a logged-in user: the login screen comes back when the session ends.
+	context.login = login.options()

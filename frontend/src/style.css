@@ -47,6 +47,10 @@ small { display: block; color: #475569; font-size: 14px; }
 .orders th, .orders td { text-align: left; padding: 4px 10px; height: 56px; border-bottom: 1px solid #e2e8f0; }
 .num { text-align: right !important; }
 .login { display: grid; gap: 12px; width: 320px; margin: 15vh auto; }
+.login-form { display: grid; gap: 12px; }
+.social { gap: 10px; }
+.social img { width: 20px; height: 20px; }
+.or { text-align: center; color: #475569; }
 .error { color: #b91c1c; }
 .status.local { color: #b45309; font-weight: 700; }
 td.error { font-size: 13px; }
