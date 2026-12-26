@@ -6,6 +6,7 @@
   td.num, th.num { text-align: right; }
   tr { page-break-inside: avoid; }
   .spare td { height: 26px; }
+  .done td { color: #b91c1c; background: #fee2e2; }
   .head td { border: none; padding: 2px 0; }
 </style>
 {% for sheet in sheets %}
@@ -29,21 +30,23 @@
 </table>
 <table>
   <thead>
-    <tr><th>#</th><th>Order / Date</th><th>Item</th><th>Remarks</th><th class="num">Pending</th><th>Unit</th><th style="width: 80px">Loaded</th></tr>
+    <tr><th>#</th><th>Order / Date</th><th>Item</th><th>Remarks</th><th class="num">Ordered</th><th class="num">Delivered</th><th class="num">Pending</th><th>Unit</th><th style="width: 80px">Loaded</th></tr>
   </thead>
   <tbody>
     {% for row in lines %}
-    <tr>
+    <tr{% if not row.pending %} class="done"{% endif %}>
       <td>{{ loop.index }}</td>
       <td>{{ row.parent }}<br>{{ row.date }}</td>
       <td>{{ row.item_name | e }}<br><small>{{ row.item_code | e }}</small></td>
       <td>{{ (row.oms_delivery_remarks or "") | e }}</td>
+      <td class="num">{{ "%g" | format(row.qty) }}</td>
+      <td class="num">{{ "%g" | format(row.delivered_qty) }}</td>
       <td class="num">{{ "%g" | format(row.pending) }}</td>
       <td>{{ row.uom | e }}</td>
-      <td></td>
+      <td>{% if not row.pending %}Delivered{% endif %}</td>
     </tr>
     {% endfor %}
-    {% for i in spare %}<tr class="spare"><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>{% endfor %}
+    {% for i in spare %}<tr class="spare"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>{% endfor %}
   </tbody>
 </table>
 <p style="margin-top: 36px">Loaded by: ____________________ &nbsp;&nbsp;&nbsp; Checked by: ____________________</p>

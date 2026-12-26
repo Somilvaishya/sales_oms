@@ -8,7 +8,8 @@ SPARE_ROWS = 8
 
 
 def pending_lines(customer: str | None = None, include_drafts: int = 0):
-	"""Undelivered quantity on open orders (one party or all), oldest order first."""
+	"""Lines of the open orders that still have something to deliver (one party or all),
+	oldest order first. Their fully delivered lines come after all the pending ones."""
 	filters = {
 		"docstatus": ["in", [0, 1] if include_drafts else [1]],
 		"status": ["not in", ["Closed", "Completed", "On Hold", "Cancelled"]],
@@ -41,13 +42,17 @@ def pending_lines(customer: str | None = None, include_drafts: int = 0):
 		],
 		limit_page_length=0,
 	)
+	for row in rows:
+		row.pending = max(flt(row.qty - row.delivered_qty, 3), 0)
+	waiting = {row.parent for row in rows if row.pending}
+
 	lines = []
-	for row in sorted(rows, key=lambda r: (by_name[r.parent].transaction_date, r.parent, r.idx)):
-		pending = flt(row.qty - row.delivered_qty, 3)
-		if pending > 0:
+	for row in sorted(
+		rows, key=lambda r: (not r.pending, by_name[r.parent].transaction_date, r.parent, r.idx)
+	):
+		if row.parent in waiting:
 			order = by_name[row.parent]
 			row.update(
-				pending=pending,
 				date=formatdate(order.transaction_date),
 				docstatus=order.docstatus,
 				customer=order.customer,

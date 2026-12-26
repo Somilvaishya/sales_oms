@@ -32,7 +32,7 @@ const orders = computed(() => {
       byOrder.set(l.parent, o);
     }
     o.lines.push(l);
-    o.units[l.uom] = Math.round(((o.units[l.uom] || 0) + l.pending) * 1000) / 1000;
+    if (l.pending) o.units[l.uom] = Math.round(((o.units[l.uom] || 0) + l.pending) * 1000) / 1000;
   }
   // Quantities are added per unit: cartons and bags must not become one number.
   for (const o of byOrder.values()) o.total = Object.entries(o.units).map(([uom, qty]) => `${qty} ${uom}`).join(", ");
@@ -107,12 +107,14 @@ const pdfUrl = computed(() => {
           <tr v-if="opened.has(o.name)" class="detail">
             <td colspan="5">
               <table>
-                <thead><tr><th>Item</th><th>Remarks</th><th class="num">Pending</th><th>Unit</th></tr></thead>
+                <thead><tr><th>Item</th><th>Remarks</th><th class="num">Ordered</th><th class="num">Delivered</th><th class="num">Pending</th><th>Unit</th></tr></thead>
                 <tbody>
-                  <tr v-for="l in o.lines" :key="l.row">
+                  <tr v-for="l in o.lines" :key="l.row" :class="{ done: !l.pending }">
                     <td>{{ l.item_name }}<small>{{ l.item_code }}</small></td>
                     <td>{{ l.oms_delivery_remarks }}</td>
-                    <td class="num">{{ l.pending }}</td>
+                    <td class="num">{{ l.qty }}</td>
+                    <td class="num">{{ l.delivered_qty }}</td>
+                    <td class="num">{{ l.pending || "Delivered" }}</td>
                     <td>{{ l.uom }}</td>
                   </tr>
                 </tbody>

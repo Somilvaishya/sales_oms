@@ -70,3 +70,4 @@ td.error { font-size: 13px; }
 .detail table { width: 100%; border-collapse: collapse; }
 .detail th { font-size: 13px; color: #64748b; }
 .detail th, .detail td { height: 44px; }
+.detail .done td { color: #b91c1c; background: #fee2e2; }
