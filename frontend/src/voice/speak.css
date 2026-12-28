@@ -24,13 +24,13 @@
 .choice .card-amount { grid-area: 1 / 2; }
 .choice .no { grid-area: 1 / 3; }
 .choice .options, .choice .heard, .choice .card-done { grid-column: 1 / -1; }
-.card.set, .card.remark { border-color: #d97706; }
+.card.set, .card.remark, .card.discount, .card.all { border-color: #d97706; }
 .card.remove { border-color: var(--red); }
 .card-top { display: flex; gap: 12px; align-items: start; }
 .card .photo { width: 60px; height: 60px; }
 .kind { display: inline-block; padding: 2px 10px; border-radius: 10px; background: #dcfce7; color: #166534; font-size: 13px; font-weight: 700; }
 .choice .kind { background: var(--tint); color: var(--blue); font-size: 17px; }
-.set .kind, .remark .kind { background: #fef3c7; color: #8a4508; }
+.set .kind, .remark .kind, .discount .kind, .all .kind { background: #fef3c7; color: #8a4508; }
 .remove .kind { background: #fee2e2; color: var(--red); }
 .card-name { display: block; margin-top: 2px; font-size: 17px; line-height: 1.25; }
 .card .already { color: #8a4508; font-weight: 600; }
@@ -41,6 +41,10 @@
 .card-amount { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .card .stepper button, .card .stepper input { min-height: 50px; }
 .card .qty { width: 60px; font-size: 21px; }
+.card .off { width: 74px; }
+.card .off input { min-height: 52px; padding: 0 22px 0 8px; }
+.card .off span { right: 8px; top: 14px; }
+.card small b { font-size: inherit; color: var(--text); }
 .units { display: flex; }
 .units button { min-height: 52px; border-radius: 0; margin-left: -1px; }
 .units button:first-child { border-radius: var(--round) 0 0 var(--round); margin-left: 0; }
@@ -48,7 +52,7 @@
 .units button:only-child { border-radius: var(--round); }
 .units .on { background: var(--blue); border-color: var(--blue); color: #fff; }
 .go, .go:active { flex: 1 1 130px; min-height: 52px; background: #15803d; border-color: #15803d; color: #fff; font-size: 18px; font-weight: 700; white-space: normal; }
-.set .go, .remark .go { background: #b45309; border-color: #b45309; }
+.set .go, .remark .go, .discount .go, .all .go { background: #b45309; border-color: #b45309; }
 .remove .go { background: var(--red); border-color: var(--red); }
 .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: 10px; }
 .option { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; border: 1px solid var(--edge); border-radius: 12px; text-align: center; }

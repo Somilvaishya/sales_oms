@@ -7,18 +7,18 @@ import { catalogue } from "../catalogue";
 import Icon from "../Icon.vue";
 import { active } from "../session";
 import { net } from "../store";
-import { actionOf, qtyOf, remarksOf, targetOf, uomOf, validQty } from "./card";
+import { actionOf, discountOf, offOf, qtyOf, remarksOf, saidOff, targetOf, toChange, uomOf, validQty } from "./card";
 import Card from "./Card.vue";
 import { canListenHere, listenHere } from "./device";
 import { listenCloud } from "./listen";
-import { continues, indexItems, joined, likely, match } from "./match";
+import { completes, continues, indexItems, joined, likely, match } from "./match";
 import "./speak.css";
 
 const props = defineProps({ order: Object, items: Array });
 const emit = defineEmits(["changed"]);
 
 const MOST = 40;
-const WAIT = 15000; // ms a quantity or remark may come after its item
+const WAIT = 15000; // ms a quantity, remark or discount may come after its item
 const STAY = 6000; // ms a tapped card shows what was done, with Undo
 const CALM = 2500; // ms without a touch before cards move up
 const SETTLE = 350; // ms a card must have stood still to take a tap
@@ -38,7 +38,7 @@ let gone = false;
 let sentence = 1;
 let taken = []; // cards tapped in: their sentence may go on after the tap
 let nextId = 1;
-let open = null; // the sentence that still lacks its quantity or remark: { text, id, note, at }
+let open = null; // the sentence that still lacks something: { text, id, count, note, tail, at }, as match() says it
 let began = 0; // when the sentence being spoken started
 let joining = false; // it is being read as the rest of `open`
 let refused = []; // cards dismissed: a sentence that goes on does not bring them back
@@ -104,48 +104,69 @@ function joinRemarks(old, more) {
   return [...kept, more].join(", ").slice(0, 500);
 }
 
-const same = (card, codes) => card.options.some((o) => codes.includes(o.code));
+// What a card is about: its items, or the whole order.
+const codesOf = (card) => (card.action === "all" ? ["*"] : card.options.map((o) => o.code));
+const same = (card, codes) => codesOf(card).some((code) => codes.includes(code));
 
-const sign = (c) => JSON.stringify([c.action, c.options.map((o) => o.code), c.qty, c.uom]);
+const sign = (c) => JSON.stringify([c.action, codesOf(c), c.qty, c.uom, saidOff(c)]);
 
 // The cards of a sentence are replaced, each in its own place, as more of it is heard.
-function show(text, id, suggestions, note = "") {
+// `note` and `off` were said without an item.
+function show(text, id, suggestions, { note = "", off = null, more = false } = {}) {
   const old = cards.value.filter((c) => c.sentence === id && !c.done);
-  const earlier = cards.value.filter((c) => c.sentence < id && c.action !== "remove" && !c.done).reverse(); // newest first
-  for (const c of cards.value) if (c.later) delete c.later[id];
-  const attach = (card, remarks) => (card.later = { ...card.later, [id]: remarks });
+  const earlier = cards.value.filter((c) => c.sentence < id && !["remove", "all"].includes(c.action) && !c.done).reverse(); // newest first
+  for (const c of more ? [] : cards.value) {
+    delete c.later?.[id];
+    delete c.laterOff?.[id];
+  }
+  const attach = (card, remarks, percent) => {
+    if (remarks) card.later = { ...card.later, [id]: remarks };
+    if (percent || (percent === 0 && offOf(card))) card.laterOff = { ...card.laterOff, [id]: percent };
+  };
   const asked = [];
   for (const s of suggestions) {
-    // Said again with a remark while its card still waits: the remark goes on that card.
-    const card = s.remarks && s.options.length === 1 && (s.guessed || s.action === "remark") && earlier.find((c) => c.options.length === 1 && same(c, [s.options[0].code]));
-    if (card) attach(card, s.remarks);
+    // Said again with a remark or a discount while its card still waits: it goes on that card.
+    const card = (s.remarks || s.off !== undefined) && s.options.length === 1 && (s.guessed || ["remark", "discount"].includes(s.action)) && earlier.find((c) => c.options.length === 1 && same(c, [s.options[0].code]));
+    if (card) attach(card, s.remarks, s.off);
     else asked.push(s);
   }
-  if (note && !suggestions.length) {
+  const percent = off && !off.all ? off.off : undefined;
+  if (off?.all) {
+    // Cards that wait show it, the lines get it from one card that says how many they are.
+    for (const c of [...earlier, ...asked]) c.sentence ? attach(c, "", off.off) : c.action !== "remove" && (c.off ??= off.off || undefined);
+    if (props.order.items.length) asked.push({ action: "all", options: [], qty: 0, uom: "", noUnit: "", remarks: "", off: off.off });
+  } else if ((note || percent !== undefined) && !suggestions.length) {
     const line = lastLine();
     // About the item said last, whether its card still waits or was tapped in already.
     const newest = Math.max(0, ...taken.filter((t) => props.order.items.includes(t.line)).map((t) => t.sentence));
-    if (earlier.length && earlier[0].sentence >= newest) attach(earlier[0], note);
-    else if (line && catalogue.items[line.code]) asked.push({ action: "remark", options: [catalogue.items[line.code]], qty: line.qty, uom: line.uom, noUnit: "", remarks: note, line });
+    if (earlier.length && earlier[0].sentence >= newest) attach(earlier[0], note, percent);
+    else if (line && catalogue.items[line.code]) asked.push({ action: note ? "remark" : "discount", off: percent, options: [catalogue.items[line.code]], qty: line.qty, uom: line.uom, noUnit: "", remarks: note, line });
   }
-  const noted = (s) => s.action === "remark" && props.order.items.some((l) => l.code === s.options[0].code && holds(l.remarks, s.remarks));
+  const given = (s, line) => s.off === undefined || discountOf(line) === s.off;
+  const noted = (s) => {
+    if (s.action === "discount") return given(s, targetOf(s, props.order));
+    return s.action === "remark" && props.order.items.some((l) => l.code === s.options[0].code && holds(l.remarks, s.remarks) && given(s, l));
+  };
   const now = Date.now();
   const fresh = asked
     .filter((s) => !noted(s) && !refused.some((r) => r.sentence === id && same(s, r.codes)))
     .map((s) => {
       const done = taken.findLast((t) => t.sentence === id && same(s, [t.code]));
       if (!done) return s;
+      const off = s.off === done.off ? undefined : s.off;
+      if (s.action === "all") return off === undefined ? null : s;
       if (s.guessed) s = { ...s, qty: done.qty, uom: done.uom };
       // Tapped while the number was still being spoken: "do" ... "do sau". Compared with what was heard then, not
       // with a quantity corrected on the card.
       const equal = s.qty === done.qty && (s.uom || done.uom) === done.uom;
-      if (equal && s.remarks === done.remarks) return null;
-      return { ...s, action: equal ? "remark" : "set", options: s.options.filter((o) => o.code === done.code), line: done.line, uom: s.uom || done.uom };
+      const noted = s.remarks === done.remarks;
+      if (equal && noted && off === undefined) return null;
+      return { ...s, off, action: !equal ? "set" : noted ? "discount" : "remark", options: s.options.filter((o) => o.code === done.code), line: done.line, uom: s.uom || done.uom };
     })
     .filter(Boolean)
     .map((s) => {
-      const before = old.find((c) => same(c, s.options.map((o) => o.code)));
-      const card = { ...s, sentence: id, heard: text, later: before?.later, edit: before?.edit, id: before?.id || nextId++ };
+      const before = old.find((c) => same(c, codesOf(s)));
+      const card = { ...s, sentence: id, heard: text, later: before?.later, laterOff: before?.laterOff, edit: before?.edit, id: before?.id || nextId++ };
       return { ...card, since: before && sign(before) === sign(card) ? before.since : now };
     });
   const kept = new Map(fresh.filter((c) => old.some((o) => o.id === c.id)).map((c) => [c.id, c]));
@@ -166,11 +187,11 @@ function lastLine() {
 function look(text, id, whole, final) {
   const read = match(index.value, text, props.order.items);
   // "water gun ..." is mostly followed by which one, and a remark by its item: wait for the end of the sentence.
-  show(text, id, whole ? read.suggestions : read.suggestions.filter((s) => s.options.length === 1), final ? read.note : "");
+  show(text, id, whole ? read.suggestions : read.suggestions.filter((s) => s.options.length === 1), final ? { note: read.note, off: read.off } : {});
   return read;
 }
 
-const understood = (id) => cards.value.some((c) => c.sentence === id || c.later?.[id]);
+const understood = (id) => cards.value.some((c) => c.sentence === id || c.later?.[id] || c.laterOff?.[id] !== undefined);
 
 // Returns the sentence it was taken as.
 function hear(text, final) {
@@ -179,16 +200,21 @@ function hear(text, final) {
   active(); // talking is using the tablet
   began ||= Date.now();
   // The listener ends a sentence at a short pause: "gulal pink" ... "teen box" is one order all the same.
-  const more = open && began - open.at < WAIT && (open.note || continues(index.value, text) || (!final && joining && continues(index.value, text.replace(/\s*\S+$/, "")))); // its last word may be half said
+  const recent = open && began - open.at < WAIT;
+  // "gulal pink do box discount" ... "paanch"
+  const ends = recent && !open.note && completes(open.tail, text);
+  const more = ends || (recent && (open.note || (open.count && (continues(index.value, text) || (!final && joining && continues(index.value, text.replace(/\s*\S+$/, ""))))))); // its last word may be half said
   if (joining && !more) look(open.text, open.id, true, true); // "do" was the start of something else
   joining = Boolean(more);
   if (more) show("", sentence, []);
-  const whole = more ? joined(open.text, text, open.note) : text;
+  const whole = more ? joined(open.text, text, open.note || ends) : text;
   const id = more ? open.id : sentence;
   const read = look(whole, id, final || joining, final);
   if (!final) return id;
   last.value = { text, found: understood(id), named: read.named };
-  if (more || read.named || read.open) open = read.open ? { text: whole, id, note: read.open === "note", at: Date.now() } : null;
+  if (more || read.named || read.open || read.tail) {
+    open = read.open || read.tail ? { text: whole, id, count: read.open === "count", note: read.open === "note", tail: read.tail, at: Date.now() } : null;
+  }
   began = 0;
   joining = false;
   sentence++;
@@ -209,9 +235,9 @@ async function askModel(text, id) {
     const shown = cards.value.filter((c) => c.sentence === id && !c.done);
     const extra = found
       .filter((f) => catalogue.items[f.code] && !shown.some((c) => same(c, [f.code])))
-      .map((f) => ({ action: f.action, options: [catalogue.items[f.code]], qty: f.qty || 1, uom: f.uom, noUnit: "", remarks: f.remarks }));
+      .map((f) => ({ action: f.action, options: [catalogue.items[f.code]], qty: f.qty || 1, uom: f.uom, noUnit: "", remarks: f.remarks, ...(f.discount && { off: f.discount }) }));
     if (!extra.length) return;
-    show(text, id, [...shown, ...extra]);
+    show(text, id, [...shown, ...extra], { more: true });
   });
 }
 
@@ -274,9 +300,9 @@ function finish(card, text, undo, left = false) {
 }
 function dismiss(card) {
   if (!settled(card)) return;
-  const entry = { sentence: card.sentence, codes: card.options.map((o) => o.code) };
+  const entry = { sentence: card.sentence, codes: codesOf(card) };
   refused = [...refused, entry].slice(-20);
-  finish(card, `Left out: ${card.options.map((o) => o.name).join(", ")}`, () => (refused = refused.filter((r) => r !== entry)), true);
+  finish(card, `Left out: ${card.action === "all" ? "discount on the whole order" : card.options.map((o) => o.name).join(", ")}`, () => (refused = refused.filter((r) => r !== entry)), true);
 }
 function takeOut(card, item) {
   const lines = props.order.items;
@@ -289,35 +315,58 @@ function takeOut(card, item) {
   });
   emit("changed");
 }
+function giveAll(card) {
+  const off = offOf(card);
+  const before = toChange(card, props.order).map((line) => [line, line.discount]);
+  if (!before.length) return;
+  for (const [line] of before) line.discount = off;
+  const entry = { sentence: card.sentence, code: "*", off: saidOff(card) };
+  taken.push(entry);
+  const lines = `${before.length} ${before.length === 1 ? "line" : "lines"}`;
+  finish(card, off ? `${off}% off on ${lines}` : `Discount taken off ${lines}`, () => {
+    for (const [line, discount] of before) line.discount = discount;
+    taken = taken.filter((t) => t !== entry);
+    emit("changed");
+  });
+  emit("changed");
+}
 function accept(card, item) {
-  if (!settled(card) || !validQty(card, props.order)) return;
+  if (!settled(card)) return;
+  if (card.action === "all") return giveAll(card);
+  if (!validQty(card, props.order)) return;
   const action = actionOf(card, props.order);
   if (action === "remove") return takeOut(card, item);
   const lines = props.order.items;
   const uom = uomOf(card, item, props.order);
   const qty = Number(qtyOf(card));
   const remarks = remarksOf(card);
-  let line = action === "add" ? lines.find((l) => l.code === item.code && l.uom === uom && (l.remarks || "") === remarks) : targetOf(card, props.order);
-  let text = `Added ${qty} ${uom} ${item.name}`;
+  const off = offOf(card);
+  const at = off ? ` at ${off}% off` : "";
+  const fits = (l) => l.code === item.code && l.uom === uom && (l.remarks || "") === remarks && (off === undefined || discountOf(l) === off);
+  let line = action === "add" ? lines.find(fits) : targetOf(card, props.order);
+  let text = `Added ${qty} ${uom} ${item.name}${at}`;
   let undo;
   if (line) {
     const changed = line;
-    const before = { qty: line.qty, uom: line.uom, remarks: line.remarks };
+    const before = { qty: line.qty, uom: line.uom, remarks: line.remarks, discount: line.discount };
     undo = () => Object.assign(changed, before);
     if (action === "add") {
       line.qty = Number(line.qty) + qty;
       text += `, now ${line.qty}`;
     } else {
       if (action === "set") Object.assign(line, { qty, uom });
+      if (off !== undefined) line.discount = off;
       line.remarks = joinRemarks(line.remarks, remarks);
-      text = action === "set" ? `${item.name} is now ${qty} ${uom}` : `Remark added to ${item.name}`;
+      text = `${item.name} is now ${qty} ${uom}${at}`;
+      if (action === "remark") text = `Remark added to ${item.name}${at && ","}${at}`;
+      if (action === "discount") text = off ? `${item.name}: ${off}% off` : `Discount taken off ${item.name}`;
     }
   } else {
-    lines.push({ code: item.code, name: item.name, qty, uom, remarks });
+    lines.push({ code: item.code, name: item.name, qty, uom, remarks, discount: off || 0 });
     const added = (line = lines.at(-1));
     undo = () => lines.includes(added) && lines.splice(lines.indexOf(added), 1);
   }
-  const entry = { sentence: card.sentence, code: item.code, qty: card.qty, uom: card.uom || uom, remarks: card.remarks, line };
+  const entry = { sentence: card.sentence, code: item.code, qty: card.qty, uom: card.uom || uom, remarks: card.remarks, off: card.off, line };
   taken.push(entry);
   finish(card, text, () => {
     undo();

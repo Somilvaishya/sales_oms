@@ -133,6 +133,16 @@ def checked(rows, items):
 				"qty": int(qty) if qty == int(qty) else qty,
 				"uom": uoms.get(str(row.get("unit") or "").lower(), ""),
 				"remarks": str(row.get("remarks") or "")[:MAX_REMARKS],
+				"discount": percent(row.get("discount")),
 			}
 		)
 	return out[:20]
+
+
+def percent(value) -> float:
+	"""0 for anything that is no discount the app allows."""
+	try:
+		value = float(value or 0)
+	except (TypeError, ValueError):
+		return 0
+	return value if 0 < value <= 99 else 0

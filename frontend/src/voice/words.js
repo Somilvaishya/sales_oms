@@ -81,6 +81,18 @@ export const WRITE = {
 // A remark that stops on one of these goes on after the pause.
 export const GOES_ON = new Set(list(`ki ke ka ko par per pe aur and se कि की के का को पर पे और से`));
 
+// ---- discount. A number is one only with "percent" after it, or when "discount" leaves no other meaning for it.
+export const PERCENT = new Set(list(`% percent percentage pratishat fisadi feesadi takka परसेंट पर्सेंट प्रतिशत फीसदी फ़ीसदी टका`));
+export const DISCOUNT = new Set(list(`discount disc discounts chhoot chhut chhoot chhutt choot छूट डिस्काउंट डिसकाउंट डिस्काउन्ट`));
+// After a percentage or an amount these say "off" too.
+export const OFF = new Set(list(`off of kam kum less minus ऑफ ऑफ़ कम लेस माइनस`));
+export const MONEY = new Set(list(`rupaye rupay rupaiye rupees rupee rupaya rupiya rupya rs inr ₹ रुपये रुपए रुपया रूपये रूपए रुपैया रुपयों रुपे`));
+export const TAX = new Set(list(`gst tax cgst sgst igst जीएसटी टैक्स`));
+export const ALL = new Set(list(`sab sabhi sabhee sabko sabpe saare sare saara sara poore pure poora pura all total har every सब सभी सबको सबपे सारे सारा पूरे पूरा टोटल हर ऑल`));
+export const WHOLE = new Set(list(`order bill item items maal saman lines ऑर्डर आर्डर बिल आइटम माल सामान`)); // "poore order pe"
+export const JOIN = new Set(list(`pe par per ka ki ke ko mein me flat extra special upar का की के को पे पर में ऊपर फ्लैट एक्स्ट्रा`));
+export const GIVE = new Set(list(`kar karo kardo karna kardijiye de dena dedo dijiye do laga lagao lagana lagado rakho rakhna chahiye कर करो कर दो करना दे देना दीजिए दो लगा लगाओ लगाना रखो रखना चाहिए`));
+
 export const REMOVE = new Set(list(`hata hatao hatado hatana remove delete cancel nikal nikalo हटा हटाओ हटाना हटाइए निकाल निकालो कैंसिल कैंसल रिमूव डिलीट`));
 export const SET = new Set(list(`kar karo kardo karna kardijiye change badal badlo instead कर करो करना करिए कीजिए बदल बदलो चेंज`));
 export const ADD = new Set(list(`aur extra more another और एक्स्ट्रा एडिशनल`));

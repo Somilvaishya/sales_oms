@@ -25,6 +25,9 @@ export function dateChoices() {
   return [...new Set([1, own, 7])].sort((a, b) => a - b).map((days) => ({ label: label(days), date: inDays(days) }));
 }
 
+// A discount as it may be given: 0 to 99 percent.
+export const percent = (value) => Math.min(99, Math.max(0, Number(value) || 0));
+
 // Quantities are added per unit: boxes and pieces must not become one number.
 export function perUnit(lines) {
   const sum = {};

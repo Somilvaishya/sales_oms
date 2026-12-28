@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 import { call } from "./api";
 import { ask } from "./ask";
 import { catalogue, customers, isFirst, usualOf } from "./catalogue";
-import { dateChoices, perUnit, when } from "./format";
+import { dateChoices, percent, perUnit, when } from "./format";
 import Icon from "./Icon.vue";
 import Ledger from "./Ledger.vue";
 import Photo from "./Photo.vue";
@@ -261,7 +261,7 @@ const approval = computed(() => {
   return order.value.discount_status === "Approved" && !unsent(order.value) ? "Discount approved" : "Discount needs approval";
 });
 function setDiscount(line, event) {
-  const value = Math.min(99, Math.max(0, Number(event.target.value) || 0));
+  const value = percent(event.target.value);
   line.discount = value;
   if (Number(event.target.value) !== value) event.target.value = value;
   changed();

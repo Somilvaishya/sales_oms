@@ -1,5 +1,7 @@
 // Turns what was said into order lines, on the tablet, against the items it already has. No network, no AI.
-import { ADD, FILLER, GOES_ON, KINDS, NOTE, NUMBERS, REMARK, REMOVE, SAME, SET, SIZES, TIMES, UNITS, VERB, WEAK, WRITE } from "./words.js";
+import {
+  ADD, ALL, DISCOUNT, FILLER, GIVE, GOES_ON, JOIN, KINDS, MONEY, NOTE, NUMBERS, OFF, PERCENT, REMARK, REMOVE, SAME, SET, SIZES, TAX, TIMES, UNITS, VERB, WEAK, WHOLE, WRITE,
+} from "./words.js";
 
 const LATIN = {
   क: "k", ख: "kh", ग: "g", घ: "gh", ङ: "n", च: "ch", छ: "ch", ज: "j", झ: "jh", ञ: "n", ट: "t", ठ: "th", ड: "d", ढ: "dh", ण: "n",
@@ -142,11 +144,57 @@ function holding(idx, words) {
     .sort((a, b) => b.sum - a.sum || a.entry.rank - b.entry.rank);
 }
 
+// ---- discount
+const isDiscount = (word) => Boolean(word) && (DISCOUNT.has(word) || alike(form(word), form("discount")) >= 0.8);
+// How many words "percent" is written in here: 0, 1, or 2 for "per cent".
+const percentAt = (raw, i) => {
+  if (!raw[i]) return 0;
+  if (PERCENT.has(raw[i]) || alike(form(raw[i]), form("percent")) >= 0.8) return 1;
+  return /^(per|par|पर)$/.test(raw[i]) && /^(cent|sent|सेंट)$/.test(raw[i + 1] || "") ? 2 : 0;
+};
+const isNumber = (word) => /^\d/.test(word || "") || word in NUMBERS;
+
+// The words after a percentage or an amount that belong to it: "ka discount kar do". Returns the last one's place.
+function restOf(raw, i) {
+  let j = i + 1;
+  while (JOIN.has(raw[j])) j++;
+  let end = OFF.has(raw[j]) || isDiscount(raw[j]) ? j : i;
+  // "discount do" is to give it, "discount do box" is two boxes.
+  while (GIVE.has(raw[end + 1]) && !(/^(do|दो)$/.test(raw[end + 1]) && (raw[end + 2] in UNITS || raw[end + 2] in TIMES))) end++;
+  return end;
+}
+// The words before it: "gulal pink pe discount". True when one of them is "discount"; they are taken away.
+function dropBefore(out) {
+  const joins = () => {
+    while (out.at(-1)?.type === "word" && JOIN.has(out.at(-1).word)) out.pop();
+  };
+  joins();
+  if (out.at(-1)?.type === "break" && out.at(-2)?.type === "discount") out.pop();
+  const said = out.at(-1)?.type === "discount";
+  if (said) out.pop();
+  joins();
+  return said;
+}
+// "sab pe 5 percent", "5 percent poore order pe"
+function wholeOrder(raw, i, out) {
+  let j = i + 1;
+  while (JOIN.has(raw[j])) j++;
+  if (ALL.has(raw[j])) {
+    while (ALL.has(raw[j]) || WHOLE.has(raw[j]) || JOIN.has(raw[j])) j++;
+    return j - 1;
+  }
+  let k = out.length;
+  while (out[k - 1]?.type === "word" && WHOLE.has(out[k - 1].word)) k--;
+  if (out[k - 1]?.type !== "word" || !ALL.has(out[k - 1].word)) return 0;
+  out.length = k - 1;
+  return i;
+}
+
 // ---- words of a sentence
 function read(text, idx) {
   const sizes = idx.index;
   const raw = text.toLowerCase().normalize("NFC").replace(/[०-९]/g, (d) => d.charCodeAt(0) - 0x966)
-    .replace(/(\d),(?=\d{3})/g, "$1").match(/\d+(?:\.\d+)?|[\p{L}\p{M}]+|[,.;।?!\n]/gu) || [];
+    .replace(/(\d),(?=\d{3})/g, "$1").match(/\d+(?:\.\d+)?|[\p{L}\p{M}]+|[,.;।?!\n%₹]/gu) || [];
   const out = [];
   for (let i = 0; i < raw.length; i++) {
     const word = raw[i];
@@ -160,7 +208,23 @@ function read(text, idx) {
       continue;
     }
     const verb = (word === "do" || word === "दो") && VERB.has(raw[i - 1]);
-    if (verb) continue;
+    if (verb || word === "%" || word === "₹") continue;
+    if (isDiscount(word)) {
+      // "discount hata do" takes the discount off, not the item.
+      let j = i + 1;
+      while (JOIN.has(raw[j])) j++;
+      if (REMOVE.has(raw[j])) {
+        dropBefore(out);
+        const all = wholeOrder(raw, j, out);
+        i = all || j;
+        dropBefore(out);
+        out.push({ type: "off", off: 0, all: Boolean(all) });
+      } else {
+        if (/^(do|दो)$/.test(raw[i + 1]) && !(raw[i + 2] in UNITS || raw[i + 2] in TIMES)) i++; // give one
+        out.push({ type: "discount" });
+      }
+      continue;
+    }
     if (!digits && !(word in NUMBERS) && !(word in TIMES)) {
       out.push({ type: "word", word });
       continue;
@@ -185,7 +249,61 @@ function read(text, idx) {
       } else break;
       i++;
     }
-    const qty = total + part;
+    let qty = total + part;
+    const percent = percentAt(raw, i + 1);
+    if (percent) {
+      // "do sau paanch percent" is two hundred of them, and five percent.
+      if (qty > 99 && total && part && part <= 99) {
+        out.push({ type: "qty", qty: total, unit: null, said: "", spoken: `${total}` });
+        qty = part;
+      }
+      if (/^(साढ़े|साढे|saadhe|sadhe|sade)$/.test(out.at(-1)?.word || "")) {
+        out.pop();
+        qty += 0.5;
+      }
+      i += percent;
+      if (TAX.has(raw[i + 1])) out.push({ type: "kinds", word: `${qty} percent ${raw[++i]}` });
+      else if (qty <= 99) {
+        i = restOf(raw, i);
+        dropBefore(out);
+        const all = wholeOrder(raw, i, out);
+        if (all) i = all;
+        dropBefore(out);
+        out.push({ type: "off", off: qty, all: Boolean(all) });
+      }
+      continue;
+    }
+    // An amount is neither a quantity nor a percentage: it stays what was said.
+    if (MONEY.has(raw[i + 1]) || /^(₹|rs)$/.test(raw[i - 1] || "")) {
+      const from = i;
+      if (MONEY.has(raw[i + 1])) i++;
+      i = restOf(raw, i);
+      const said = dropBefore(out) ? "discount " : "";
+      if (out.at(-1)?.word === "rs") out.pop();
+      out.push({ type: "money", word: `${said}${qty} ${MONEY.has(raw[from + 1]) ? "" : "rupaye "}${raw.slice(from + 1, i + 1).join(" ")}`.trim() });
+      continue;
+    }
+    if (!(raw[i + 1] in UNITS) && !(raw[i + 1] in SIZES)) {
+      const ka = JOIN.has(raw[i + 1]) && isDiscount(raw[i + 2]);
+      const before = out.findLast((t) => !(t.type === "word" && JOIN.has(t.word)) && t.type !== "break")?.type === "discount";
+      const after = raw[i + 1] === "off" || (isDiscount(raw[i + 1]) && !isNumber(raw[i + 2]));
+      if (qty <= 99 && (ka || before)) {
+        // "paanch ka discount", "discount paanch"
+        if (ka) i = restOf(raw, i);
+        dropBefore(out);
+        const all = wholeOrder(raw, i, out);
+        if (all) i = all;
+        out.push({ type: "off", off: qty, all: Boolean(all) });
+        continue;
+      }
+      if (after || ka) {
+        // "24 discount": 24 pieces, or 24 percent? Not guessed.
+        const from = i;
+        i = restOf(raw, i);
+        out.push({ type: "kinds", word: `${qty} ${raw.slice(from + 1, i + 1).join(" ")}` });
+        continue;
+      }
+    }
     const size = SIZES[raw[i + 1]];
     if (size) {
       out.push({ type: "word", word: `${qty}${size}` });
@@ -269,11 +387,16 @@ function rowOf(idx, text) {
 // Is this the quantity for an item said before a pause? "teen box", "20 piece blue", but not "paanch minute"
 // and not "do box gulal yellow", which is an order of its own.
 export function continues(idx, whole) {
-  const row = rowOf(idx, whole.split(NOTE)[0]).filter((t) => t.type !== "break" && !(t.type === "other" && FILLER.has(t.word)));
+  const row = rowOf(idx, whole.split(NOTE)[0]).filter((t) => !["break", "off", "discount"].includes(t.type) && !(t.type === "other" && FILLER.has(t.word)));
   if (row[0]?.type !== "qty") return false;
   const items = row.filter((t) => t.type === "item" && !t.words.every(isWeak)).length;
   if (items) return row.filter((t) => t.type === "qty").length > items;
   return !row.some((t) => t.type === "other" && !t.remark && !REMARK.has(t.word) && !isWeak(t.word));
+}
+// "gulal pink paanch" ... "percent discount", and "discount" ... "paanch": `tail` is how the sentence before ended.
+export function completes(tail, text) {
+  const raw = text.toLowerCase().normalize("NFC").match(/\d+(?:\.\d+)?|[\p{L}\p{M}]+|%/gu) || [];
+  return tail === "number" ? percentAt(raw, 0) > 0 : tail === "discount" && isNumber(raw[0]) && raw.length <= 3 && !(raw[1] in UNITS);
 }
 
 // The sentence before the pause and what came after it, as one. A quantity goes in front of a dictated remark.
@@ -289,12 +412,24 @@ export function joined(before, after, note) {
 // { action: add|set|remark|remove, options: [item, ...], qty, uom, remarks, noUnit },
 // `note`: a remark said without an item, for the one before; and `unclear`: a quantity was heard for something that is not recognised. A choice between items is not
 // unclear: the salesperson makes it. `open`: what is still to come, "count" or "note"; `named`: an item was said.
+// `off` on a suggestion is a discount in percent; the one of the result, { off, all }, was said without an item.
 export function match(idx, whole, lines = []) {
   // Only the first "remark" counts: a later one is a word of it.
   const cut = whole.match(NOTE);
   const text = cut ? whole.slice(0, cut.index) : whole;
   const dictated = cut ? remarkOf(whole.slice(cut.index + cut[0].length)) : "";
-  const row = rowOf(idx, text);
+  const all = rowOf(idx, text);
+  // Discounts are set aside with their place, so that they come between nothing.
+  const offs = [];
+  const row = [];
+  const items = all.some((t) => t.type === "item");
+  for (const t of all) {
+    if (t.type === "off") offs.push({ ...t, at: row.length });
+    else if (t.type === "money") row.push(items ? { type: "other", word: t.word, remark: true } : { type: "lost" });
+    else if (t.type !== "discount") row.push(t);
+  }
+  const ending = all.findLast((t) => t.type !== "break");
+  const tail = cut ? "" : ending?.type === "discount" ? "discount" : ending?.type === "qty" && !ending.unit ? "number" : "";
 
   // 1. "pink", "large": an item when it has a quantity of its own, else a remark.
   const isQty = (t) => t?.type === "qty";
@@ -314,6 +449,7 @@ export function match(idx, whole, lines = []) {
       const mate = isQty(after) ? after : isQty(before) && !taken ? before : null;
       if (mate) Object.assign(mate, { type: "other", word: mate.spoken, remark: true });
     }
+    if (offs.length && !main && !solid.some((s) => s !== t && s.type === "item")) own = true; // "pink pe 5 percent"
     if (own) t.weak = true;
     else Object.assign(t, { type: "other", word: t.words.join(" "), remark: true });
   });
@@ -335,6 +471,16 @@ export function match(idx, whole, lines = []) {
     if (owner) owner.count = t;
     else t.lost = true;
   });
+  // A discount goes to the item before it, or to the one after when it was said first.
+  let loose = null; // without an item: for the one said last, or for all of them
+  const early = offs[0] && !row.slice(0, offs[0].at).some((t) => t.type === "item");
+  for (const { off, all: every, at } of offs) {
+    const before = row.slice(0, at).findLast((t) => t.type === "item");
+    const after = row.slice(at).find((t) => t.type === "item");
+    const owner = every ? null : early ? after || before : before || after;
+    if (owner) owner.off = off;
+    else loose = { off, all: every };
+  }
 
   // 3. Remarks and actions go to the item before them, or the first one after.
   let current = null;
@@ -374,7 +520,7 @@ export function match(idx, whole, lines = []) {
   const inOrder = new Set(lines.map((l) => l.code));
   let family = [];
   const suggestions = [];
-  const unclear = row.some((t) => t.lost);
+  const unclear = row.some((t) => t.lost || t.type === "lost");
   for (const t of found) {
     let hits = t.hits;
     const changing = t.act === "set" || t.act === "remove";
@@ -382,8 +528,8 @@ export function match(idx, whole, lines = []) {
       const there = hits.filter((h) => inOrder.has(h.entry.item.code));
       if (there.length) hits = there;
       else if (t.act === "remove") continue;
-    } else if (!t.count && t.remarks) {
-      // Only a remark: about the one already in the order, if there is one.
+    } else if (!t.count && (t.remarks || t.off !== undefined)) {
+      // Only a remark or a discount: about the one already in the order, if there is one.
       const there = hits.filter((h) => inOrder.has(h.entry.item.code) && h.sum >= hits[0].sum * 0.93);
       if (there.length) hits = there;
     }
@@ -400,15 +546,18 @@ export function match(idx, whole, lines = []) {
     if (whole.length === 1) options = whole;
     options.sort((a, b) => a.entry.rank - b.entry.rank);
     // One common word in passing, without a quantity, is talk.
-    if (options.length > 1 && !t.count && !t.remarks && (!strong.length || (!t.act && t.words.length === 1))) continue;
+    if (options.length > 1 && !t.count && !t.remarks && t.off === undefined && (!strong.length || (!t.act && t.words.length === 1))) continue;
     const items = options.slice(0, 4).map((h) => h.entry.item);
     const uom = unitOf(items[0], t.count?.unit);
     const known = items.length === 1 && inOrder.has(items[0].code);
+    const cheaper = t.off !== undefined;
     // An item of the order said again: with a remark it is about that line, alone it is talk.
     const again = known && t.act !== "remove" && t.act !== "add" && (!t.count || lines.some((l) => l.code === items[0].code && Number(l.qty) === t.count.qty && (!uom || l.uom === uom)));
-    if (again && !t.count && !t.remarks) continue;
+    if (again && !t.count && !t.remarks && !cheaper) continue;
     let action = t.act === "remove" ? "remove" : t.act === "set" && known && t.count ? "set" : "add";
     if (again && t.remarks) action = "remark";
+    else if (cheaper && t.act !== "remove" && (again || (!t.count && items.every((i) => inOrder.has(i.code))))) action = "discount";
+    if (action === "add" && t.off === 0 && !t.count) continue; // no discount to take off
     suggestions.push({
       action,
       options: items,
@@ -417,12 +566,13 @@ export function match(idx, whole, lines = []) {
       uom: uom || "",
       noUnit: t.count?.unit && !uom ? t.count.said : "",
       remarks: t.remarks || "",
+      ...(cheaper && action !== "remove" && { off: t.off }),
     });
   }
   const last = found.at(-1);
   let open = last && !last.count && last.act !== "remove" && last.words.some((w) => !isWeak(w)) ? "count" : "";
   if (cut && (!dictated || GOES_ON.has(dictated.split(" ").at(-1).toLowerCase()))) open = "note";
-  return { suggestions, unclear, note, open, named: found.length > 0 };
+  return { suggestions, unclear, note, open, off: loose, tail, named: found.length > 0 };
 }
 
 // The likeliest items for a phrase that was not clear, for the model to choose from.
