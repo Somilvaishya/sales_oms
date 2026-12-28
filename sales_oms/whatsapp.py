@@ -12,7 +12,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_to_date, flt, fmt_money, formatdate, now_datetime, time_diff_in_seconds
 
-from sales_oms import discount, ledger, prints
+from sales_oms import contacts, discount, ledger, prints
 from sales_oms.api import UUID, guard
 from sales_oms.phone import grouped, mobile, party_numbers
 from sales_oms.scope import check_customer
@@ -296,6 +296,9 @@ def get_options(document: str, key: str, year: str = ""):
 	name, values = message(document, found)
 	numbers, unusable = party_numbers(found.customer)
 	me = own_number()
+	request = contacts.latest(found.customer)
+	if numbers and request and request.status != contacts.APPROVED:
+		request = None  # the office has added a number itself
 	return {
 		"party": found.party,
 		"customer": found.customer,
@@ -306,6 +309,7 @@ def get_options(document: str, key: str, year: str = ""):
 		"blocked": found.blocked,
 		"recipients": numbers,
 		"unusable": unusable,
+		"request": request,
 		"me": {"number": me, "shown": grouped(me)} if me else None,
 		"sent": earlier(document, found),
 	}

@@ -1,6 +1,6 @@
 <script setup>
 // What goes to whom, before anything leaves. One send has one id: asked again, the server answers with the first one.
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, reactive, ref } from "vue";
 import { call } from "./api";
 import Icon from "./Icon.vue";
 import { sheet } from "./send";
@@ -98,6 +98,26 @@ function another() {
   clearTimeout(timer);
   load();
 }
+// ---- no number saved: the sales person proposes one, accounts approves it (sales_oms/contacts.py)
+const form = reactive({ open: false, person: "", designation: "", mobile: "" });
+const asking = ref(false);
+const request = computed(() => options.value?.request);
+const digits = computed(() => form.mobile.replace(/\D/g, "").replace(/^(0|91)(?=\d{10}$)/, ""));
+const complete = computed(() => form.person.trim() && /^[6-9]\d{9}$/.test(digits.value));
+async function propose(method, args) {
+  if (asking.value) return;
+  asking.value = true;
+  try {
+    await call(`sales_oms.contacts.${method}`, args);
+    Object.assign(form, { open: false, person: "", designation: "", mobile: "" });
+    await load();
+  } catch (e) {
+    error.value = e.offline ? "This needs internet." : e.message;
+  }
+  asking.value = false;
+}
+const askAccounts = () => complete.value && propose("ask", { customer: options.value.customer, person: form.person, designation: form.designation, mobile: digits.value });
+const withdraw = () => propose("withdraw", { name: request.value.name });
 const close = () => !sending.value && (sheet.open = null);
 onBeforeUnmount(() => {
   closed = true;
@@ -134,7 +154,24 @@ onBeforeUnmount(() => {
         <template v-if="options">
           <p v-if="options.blocked" class="send-note warn">{{ options.blocked }}</p>
           <template v-else>
-            <p v-if="!options.recipients.length" class="send-note warn">No mobile number is saved for this party{{ options.unusable.length ? ` (${options.unusable.join(", ")} is not one)` : "" }}. Ask the office to add a number to the customer in ERPNext.</p>
+            <p v-if="!options.recipients.length" class="send-note warn">No mobile number is saved for this party{{ options.unusable.length ? ` (${options.unusable.join(", ")} is not one)` : "" }}.</p>
+            <template v-if="!options.recipients.length">
+              <div v-if="request?.status === 'Waiting'" class="proposed">
+                <span class="grow"><b>Waiting for accounts</b>{{ [request.person, request.designation].filter(Boolean).join(", ") }}<br />{{ request.mobile }}</span>
+                <button v-if="request.mine" :disabled="asking" @click="withdraw">Take back</button>
+              </div>
+              <template v-else>
+                <p v-if="request?.status === 'Rejected'" class="send-note bad">Accounts did not approve {{ request.person }}, {{ request.mobile }}: {{ request.reason }}</p>
+                <button v-if="!form.open" @click="form.open = true">Send contact details to accounts</button>
+                <form v-else class="propose" @submit.prevent="askAccounts">
+                  <label>Person's name<input v-model="form.person" maxlength="60" autocomplete="off" /></label>
+                  <label>Mobile number<input v-model="form.mobile" type="tel" inputmode="tel" maxlength="17" autocomplete="off" placeholder="10 digits" /></label>
+                  <label>Designation (optional)<input v-model="form.designation" maxlength="60" autocomplete="off" /></label>
+                  <button class="primary" :disabled="!complete || asking">{{ asking ? "Sending..." : "Send to accounts for approval" }}</button>
+                </form>
+              </template>
+            </template>
+            <p v-else-if="request" class="send-note">Accounts approved {{ request.person }}, {{ request.mobile }}.</p>
             <div class="send-to" role="radiogroup" aria-label="Send to">
               <button v-for="p in people" :key="p.value" role="radio" :aria-checked="chosen === p.value" :class="{ on: chosen === p.value }" :disabled="sending || lost" @click="chosen = p.value"><span class="grow">{{ p.title }}<b>{{ p.shown }}</b></span><Icon v-if="chosen === p.value" name="check" /></button>
             </div>

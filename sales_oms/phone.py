@@ -61,11 +61,19 @@ def by_office(contact) -> bool:
 def party_numbers(customer: str) -> tuple[list, list]:
 	"""(usable numbers with the person each belongs to, saved ones that are no Indian mobile numbers)."""
 	usable, unusable = {}, []
+	# What accounts approved counts whoever made the contact, but only that very number (contacts.py).
+	approved = frappe.get_all(
+		"OMS Contact Request",
+		{"customer": customer, "status": "Approved"},
+		["contact", "mobile"],
+		as_list=True,
+	)
+	approved = {(contact, mobile(number)) for contact, number in approved}
 	saved = [
 		(n, c.label, c.get("designation") or "")
 		for c in contacts_of(customer)
-		if by_office(c)
 		for n in c.numbers
+		if (c.name, mobile(n)) in approved or by_office(c)
 	]
 	saved.append((frappe.db.get_value("Customer", customer, "mobile_no"), "", ""))
 	for number, name, designation in saved:

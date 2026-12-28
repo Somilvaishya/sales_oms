@@ -300,4 +300,4 @@ doc_events = {
 after_install = "sales_oms.install.after_install"
 
 on_session_creation = "sales_oms.quick.after_login"
-ignore_links_on_delete = ["OMS Quick Login"]
+ignore_links_on_delete = ["OMS Quick Login", "OMS Contact Request"]

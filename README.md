@@ -13,7 +13,8 @@ A tablet app for taking sales orders into ERPNext (Frappe v15 and v16). It opens
   Needs Node.js on the server; if it is not found, set `node_path` in the site config
 - With Excom: the draft order and the party ledger as a PDF on WhatsApp, to a mobile number ERPNext has for the party or
   to the sender. Choose the account and the approved templates (document header) in OMS Settings. Each send is kept in
-  **OMS WhatsApp Log**
+  **OMS WhatsApp Log**. For a party without a number the sales person proposes a contact; accounts approves it under
+  **OMS Contact Request**
 - One open draft per party: further orders are added to it until it is submitted
 - Party-wise pending sheet, on screen and as PDF (also a button on Customer)
 
