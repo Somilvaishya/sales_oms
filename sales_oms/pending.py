@@ -2,8 +2,9 @@ import frappe
 from frappe import _
 from frappe.contacts.doctype.address.address import get_address_display, get_default_address
 from frappe.utils import cint, flt, formatdate, today
-from frappe.utils.pdf import get_pdf
 
+from sales_oms.api import same_user
+from sales_oms.prints import to_pdf
 from sales_oms.scope import my_customers
 
 SPARE_ROWS = 8
@@ -83,6 +84,7 @@ def check_access(ptype: str = "read"):
 @frappe.whitelist()
 def get_lines():
 	"""Every party's pending lines for the app's screen; drafts included and marked."""
+	same_user()
 	check_access()
 	return pending_lines(include_drafts=1)
 
@@ -114,5 +116,5 @@ def download(customer: str | None = None, include_drafts: int = 0, order: str | 
 		{"sheets": sheets, "spare": range(SPARE_ROWS), "printed_on": formatdate(today())},
 	)
 	frappe.local.response.filename = f"Pending {order or customer or 'all parties'}.pdf".replace("/", "-")
-	frappe.local.response.filecontent = get_pdf(html)
+	frappe.local.response.filecontent = to_pdf(html)
 	frappe.local.response.type = "pdf"

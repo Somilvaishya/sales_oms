@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { call } from "./api";
 import { customers } from "./catalogue";
+import Icon from "./Icon.vue";
 import { net } from "./store";
 
 defineEmits(["close"]);
@@ -81,11 +82,13 @@ const pdfUrl = computed(() => {
 <template>
   <div class="screen">
     <header class="bar">
-      <button @click="$emit('close')">&#8592;</button>
+      <button class="square" aria-label="Back" @click="$emit('close')"><Icon name="back" /></button>
       <strong>Pending Sheet</strong>
       <label class="check"><input type="checkbox" v-model="drafts" /> Include drafts</label>
       <div class="party grow">
         <input v-model="text" :placeholder="party?.customer_name || 'All parties - tap to filter'" @focus="listOpen = true" @input="listOpen = true" />
+        <div v-if="listOpen" class="shade" @click="((listOpen = false), (text = ''))"></div>
+        <ul v-if="listOpen && !parties.length"><li class="none">No party found</li></ul>
         <ul v-if="parties.length">
           <li v-for="p in parties" :key="p.name" @click="pick(p)">{{ p.customer_name }} <small>{{ p.territory }}</small></li>
         </ul>
@@ -95,25 +98,25 @@ const pdfUrl = computed(() => {
       <button v-else class="primary download" disabled>Download PDF</button>
     </header>
     <p v-if="error" class="banner">{{ error }}</p>
-    <div class="scroll" @scroll.passive="onScroll">
+    <div class="scroll page" @scroll.passive="onScroll">
       <p v-if="busy" class="hint">Loading...</p>
       <table v-else-if="orders.length" class="orders">
-        <thead><tr><th>Order / Date</th><th>Party</th><th class="num">Items</th><th class="num">Pending</th><th></th><th></th></tr></thead>
+        <thead><tr><th>Party</th><th>Date</th><th class="num">Items</th><th class="num">Pending</th><th></th><th></th></tr></thead>
         <tbody v-for="o in visible" :key="o.name">
           <tr class="so" :class="{ on: opened.has(o.name) }" tabindex="0" :aria-expanded="opened.has(o.name)" @click="toggle(o.name)" @keydown.enter.prevent="toggle(o.name)">
-            <td>{{ o.name }}<small>{{ o.date }}{{ o.draft ? " · Draft" : "" }}</small></td>
-            <td>{{ o.customer_name }}</td>
+            <td><b>{{ o.customer_name }}</b><small>{{ o.name }}</small></td>
+            <td>{{ o.date }} <span v-if="o.draft" class="status draft">Draft</span></td>
             <td class="num">{{ o.lines.length }}</td>
             <td class="num">{{ o.total }}</td>
             <td class="num"><a v-if="net.online" class="btn" :href="orderPdfUrl(o)" target="_blank" @click.stop @keydown.enter.stop>PDF</a></td>
-            <td class="num arrow">{{ opened.has(o.name) ? "▲" : "▼" }}</td>
+            <td class="num arrow"><Icon name="down" /></td>
           </tr>
           <tr v-if="opened.has(o.name)" class="detail">
             <td colspan="6">
               <table>
                 <thead><tr><th>Item</th><th>Remarks</th><th class="num">Ordered</th><th class="num">Delivered</th><th class="num">Pending</th><th>Unit</th></tr></thead>
                 <tbody>
-                  <tr v-for="l in o.lines" :key="l.row" :class="{ done: !l.pending }">
+                  <tr v-for="l in o.lines" :key="l.row" :class="{ delivered: !l.pending }">
                     <td>{{ l.item_name }}<small>{{ l.item_code }}</small></td>
                     <td>{{ l.oms_delivery_remarks }}</td>
                     <td class="num">{{ l.qty }}</td>
