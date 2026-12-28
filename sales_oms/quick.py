@@ -2,7 +2,7 @@
 
 - A PIN belongs to one user on one tablet. The tablet is known by a random cookie no script can read;
   only its hash is stored here.
-- It can be set only shortly after a real ERP login in the same session.
+- It can be set only shortly after a login with the ERP password in the same session; no other login counts.
 - It stops after 5 wrong tries, after some days, when the password changes and when the user is disabled or gets
   an office role. The next ERP login on that tablet makes it work again.
 - Only for users who work through this app alone (permissions.app_only), never for the office."""
@@ -106,10 +106,22 @@ def for_page() -> dict:
 	}
 
 
+def by_password(login_manager) -> bool:
+	"""Frappe checks a password while it sets up the request, on the login path only. Every login_as(), of this app's
+	PIN, of another app's or of a social login, comes later, when the login manager is complete and has `resume`."""
+	request = getattr(frappe.local, "request", None)
+	return bool(
+		request
+		and (request.path == "/api/method/login" or frappe.form_dict.get("cmd") == "login")
+		and login_manager
+		and not hasattr(login_manager, "resume")
+	)
+
+
 def after_login(login_manager=None):
-	"""Hook, on every new session. A login that was not by PIN renews this user's PIN on this tablet."""
+	"""Hook, on every new session. A login with the password renews this user's PIN on this tablet."""
 	user = frappe.session.user
-	if user == "Guest" or frappe.flags.oms_quick_login or not getattr(frappe.local, "request", None):
+	if user == "Guest" or not by_password(login_manager):
 		return
 	if not app_only(user):
 		return
@@ -186,7 +198,6 @@ def login(person: str, pin: str):
 		frappe.db.set_value(DOCTYPE, row.name, "failures", failures)
 		return {"ok": 0, "left": MAX_FAILURES - failures}
 	frappe.db.set_value(DOCTYPE, row.name, {"failures": 0, "last_used": now_datetime()})
-	frappe.flags.oms_quick_login = True
 	frappe.local.login_manager.login_as(row.user)
 	return {"ok": 1}
 
