@@ -6,7 +6,8 @@ import Icon from "./Icon.vue";
 import { mine, missing, net, unsent } from "./store";
 import UserMenu from "./UserMenu.vue";
 
-defineEmits(["open", "pending", "pin"]);
+defineEmits(["open", "pending", "ledger", "pin"]);
+const features = window.oms_features || {};
 const server = ref(JSON.parse(localStorage.getItem("oms-list") || "[]"));
 const txt = ref("");
 const NEEDS = { items: "No items left", party: "Needs a party", qty: "Needs a quantity", date: "Needs a delivery date" };
@@ -64,6 +65,7 @@ const printUrl = (name) =>
     <header class="bar">
       <button class="primary" @click="$emit('open', {})"><Icon name="plus" /> New Order</button>
       <button @click="$emit('pending')"><Icon name="sheet" /> Pending Sheet</button>
+      <button v-if="features.ledger" @click="$emit('ledger')"><Icon name="sheet" /> Party Ledger</button>
       <label class="search grow"><Icon name="search" /><input v-model="txt" placeholder="Search party" /></label>
       <span v-if="waiting" class="status pending">{{ todo ? `${todo} not finished` : `${waiting} waiting to sync` }}</span>
       <UserMenu @pin="$emit('pin')" />

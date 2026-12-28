@@ -67,6 +67,7 @@ small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; 
 .or { color: var(--muted); }
 
 .ledger { width: 300px; }
+.parties .btn { margin-left: 8px; }
 .ledger-year { display: flex; gap: 8px; }
 .cover { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px; background: #0f172a99; }
 .ask-box { position: relative; width: min(520px, 100%); padding: 24px; background: #fff; border-radius: 20px; white-space: pre-line; }
