@@ -34,7 +34,7 @@ def contacts_of(customer: str) -> list:
 	)
 	if not names:
 		return []
-	fields = ["name", "first_name", "last_name", "mobile_no", "phone", "is_primary_contact"]
+	fields = ["name", "first_name", "last_name", "mobile_no", "phone", "is_primary_contact", "owner"]
 	if frappe.get_meta("Contact").has_field("designation"):
 		fields.append("designation")
 	contacts = frappe.get_all(
@@ -47,10 +47,26 @@ def contacts_of(customer: str) -> list:
 	return contacts
 
 
+def by_office(contact) -> bool:
+	"""ERPNext lets every login make contacts of its own. One made by an app user is a number nobody checked."""
+	from sales_oms.api import ROLE
+
+	roles = set(frappe.get_roles(contact.owner))
+	if ROLE not in roles or contact.owner == "Administrator":
+		return True
+	perms = frappe.get_meta("Contact").permissions
+	return bool(roles & {p.role for p in perms if p.create and not p.if_owner and not p.permlevel})
+
+
 def party_numbers(customer: str) -> tuple[list, list]:
 	"""(usable numbers with the person each belongs to, saved ones that are no Indian mobile numbers)."""
 	usable, unusable = {}, []
-	saved = [(n, c.label, c.get("designation") or "") for c in contacts_of(customer) for n in c.numbers]
+	saved = [
+		(n, c.label, c.get("designation") or "")
+		for c in contacts_of(customer)
+		if by_office(c)
+		for n in c.numbers
+	]
 	saved.append((frappe.db.get_value("Customer", customer, "mobile_no"), "", ""))
 	for number, name, designation in saved:
 		if good := mobile(number):
