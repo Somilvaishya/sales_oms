@@ -195,6 +195,8 @@ function read(text, idx) {
   const sizes = idx.index;
   const raw = text.toLowerCase().normalize("NFC").replace(/[०-९]/g, (d) => d.charCodeAt(0) - 0x966)
     .replace(/(\d),(?=\d{3})/g, "$1").match(/\d+(?:\.\d+)?|[\p{L}\p{M}]+|[,.;।?!\n%₹]/gu) || [];
+  // "das percent" is heard as "this percent".
+  raw.forEach((word, i) => /^(this|dis|दिस)$/.test(word) && percentAt(raw, i + 1) && (raw[i] = "10"));
   const out = [];
   for (let i = 0; i < raw.length; i++) {
     const word = raw[i];
