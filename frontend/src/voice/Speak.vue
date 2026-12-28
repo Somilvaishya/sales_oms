@@ -1,6 +1,6 @@
 <script setup>
-// The bar with Speak and the note stays above the order. What was understood opens as cards over the item tiles, so
-// that the order is in view while they are checked. Nothing gets into the order without a tap on a card.
+// Speak and the note, and under them, right above the lines of the order, what was understood as cards. The item tiles
+// stay in view. Nothing gets into the order without a tap on a card.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { call } from "../api";
 import { catalogue } from "../catalogue";
@@ -31,7 +31,6 @@ const live = ref(""); // words of the sentence being spoken
 const problem = ref("");
 const note = ref("");
 const last = ref(null); // the sentence before it: { text, found }
-const panel = ref(false);
 const cards = ref([]); // in the order they were said, so that a new one never moves the others
 const index = computed(() => indexItems(props.items));
 let stop = null;
@@ -213,7 +212,6 @@ async function askModel(text, id) {
       .map((f) => ({ action: f.action, options: [catalogue.items[f.code]], qty: f.qty || 1, uom: f.uom, noUnit: "", remarks: f.remarks }));
     if (!extra.length) return;
     show(text, id, [...shown, ...extra]);
-    panel.value = true;
   });
 }
 
@@ -227,7 +225,6 @@ async function begin(place) {
   loading.value = 0;
   state.value = "starting";
   last.value = null;
-  panel.value = true;
   const events = {
     onText: (text, final) => !gone && calmly(final ? "final" : "live", () => hear(text, final)),
     onLoading: (part) => (loading.value = part),
@@ -247,7 +244,6 @@ async function begin(place) {
   } catch (e) {
     state.value = "off";
     problem.value = e.message;
-    panel.value = waiting.value.length > 0;
   }
 }
 
@@ -261,7 +257,6 @@ function readNote() {
   if (!found && !config.value.ai) return (problem.value = "No item of the list found in this note.");
   last.value = { text: parts.join(", "), found: true };
   note.value = "";
-  panel.value ||= found;
 }
 
 // ---- one card. Dealt with, it stays in its place for a moment, as high as it was: the next one must not slip under
@@ -341,7 +336,7 @@ function measure() {
   const edge = el.scrollTop + el.clientHeight - 60;
   below.value = waiting.value.filter((c) => (element(c)?.offsetTop ?? 0) > edge).length;
 }
-watch([cards, panel], () => nextTick(measure), { deep: true });
+watch(cards, () => nextTick(measure), { deep: true });
 </script>
 
 <template>
@@ -360,35 +355,19 @@ watch([cards, panel], () => nextTick(measure), { deep: true });
         <textarea v-model="note" rows="1" class="grow" placeholder="Or type / paste a note" @keydown.enter.exact.prevent="readNote"></textarea>
         <button v-if="note.trim()" class="primary">Read</button>
       </form>
-      <span v-else class="speak-live grow">{{ panel ? "" : live }}</span>
-      <button v-if="!panel && waiting.length" class="to-check" @click="panel = true">{{ waiting.length }} to check</button>
+      <span v-else class="speak-live grow" aria-live="polite">
+        <template v-if="state === 'starting'"><b>Wait, not listening yet</b><small>{{ loading ? `Downloading the speech model once: ${Math.round(loading * 100)}%` : "Getting the microphone ready" }}</small></template>
+        <template v-else><b :class="{ live }">{{ live || "Speak now: item and quantity" }}</b><small v-if="!last">{{ where === "device" ? "Understood on this tablet" : "Understood by Sarvam" }}</small></template>
+      </span>
     </div>
+    <p v-if="last && state === 'on'" class="speak-last" :class="{ unsure: !last.found }">{{ last.found ? "Heard" : last.named ? "Not clear" : "No item in" }}: {{ last.text }}</p>
     <p v-if="problem" class="speak-problem">{{ problem }}</p>
 
-    <Teleport v-if="panel" to=".panes > .items">
-      <section class="heard-panel" aria-label="What was heard" @pointerdown.capture="press">
-        <header class="heard-state" :class="`is-${state}`">
-          <span class="lamp"><Icon :name="state === 'on' || state === 'starting' ? 'mic' : 'check'" /></span>
-          <div class="grow" aria-live="polite">
-            <template v-if="state === 'starting'">
-              <b>Wait, not listening yet</b>
-              <small>{{ loading ? `Downloading the speech model once: ${Math.round(loading * 100)}%` : "Getting the microphone ready" }}</small>
-            </template>
-            <template v-else>
-              <b v-if="state === 'on'" :class="{ live }">{{ live || "Speak now: item and quantity" }}</b>
-              <b v-else>{{ waiting.length ? `${waiting.length} to check. Tap Add to put it in the order.` : "All done" }}</b>
-              <small v-if="last" :class="{ unsure: !last.found }">{{ last.found ? "Heard" : last.named ? "Not clear" : "No item in" }}: {{ last.text }}</small>
-              <small v-else-if="state === 'on'">{{ where === "device" ? "Understood on this tablet" : "Understood by Sarvam" }}</small>
-            </template>
-          </div>
-          <button :class="{ primary: !waiting.length && state === 'off' }" @click="panel = false">Back to items</button>
-        </header>
-        <div ref="scroller" class="cards" @scroll.passive="measure">
-          <p v-if="!cards.length && state === 'on'" class="hint">For example: "Gulal pink 2 box, Water gun large 20 piece blue colour only"</p>
-          <Card v-for="card in cards" :id="`oms-card-${card.id}`" :key="card.id" :card="card" :order="order" @accept="accept(card, $event)" @dismiss="dismiss(card)" />
-        </div>
-        <button v-if="below" class="more-below" @click="scroller.scrollBy({ top: scroller.clientHeight * 0.8, behavior: 'smooth' })">{{ below }} more below <Icon name="down" /></button>
-      </section>
-    </Teleport>
+    <section v-if="cards.length" class="suggested" aria-label="What was understood" @pointerdown.capture="press">
+      <div ref="scroller" class="cards" @scroll.passive="measure">
+        <Card v-for="card in cards" :id="`oms-card-${card.id}`" :key="card.id" :card="card" :order="order" @accept="accept(card, $event)" @dismiss="dismiss(card)" />
+      </div>
+      <button v-if="below" class="more-below" @click="scroller.scrollBy({ top: scroller.clientHeight * 0.8, behavior: 'smooth' })">{{ below }} more below <Icon name="down" /></button>
+    </section>
   </div>
 </template>
