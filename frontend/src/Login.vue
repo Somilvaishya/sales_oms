@@ -1,9 +1,12 @@
 <script setup>
 import { ref } from "vue";
-import { call } from "./api";
+import { call, endLogin } from "./api";
+import Icon from "./Icon.vue";
+import { enter } from "./session";
 
 // The ways the ERP's own login page offers (sales_oms/login.py): social buttons, the password form, or both.
-const props = defineProps({ options: { type: Object, default: () => window.oms_login } });
+const props = defineProps({ options: { type: Object, default: () => window.oms_login }, hint: String, back: Boolean });
+defineEmits(["back"]);
 const password = props.options?.password ?? true;
 const providers = props.options?.providers ?? [];
 const socialUrl = (name) => `/api/method/sales_oms.login.social?provider=${encodeURIComponent(name)}`;
@@ -15,17 +18,20 @@ const error = ref("");
 async function login() {
   error.value = "";
   try {
+    await endLogin();
     await call("login", { usr: usr.value, pwd: pwd.value });
-    location.reload(); // the page reload brings the new CSRF token
-  } catch {
-    error.value = "Wrong username or password";
+    enter();
+  } catch (e) {
+    error.value = e.offline ? "No internet. Logging in needs a connection." : "Wrong username or password";
   }
 }
 </script>
 
 <template>
-  <div class="login">
+  <section class="panel login">
+    <button v-if="back" class="quiet corner" aria-label="Back to names" @click="$emit('back')"><Icon name="back" /></button>
     <h1>Sales Orders</h1>
+    <p class="muted">{{ hint || "Log in with your ERP username and password" }}</p>
     <a v-for="p in providers" :key="p.name" class="btn social" :href="socialUrl(p.name)">
       <img v-if="p.icon" :src="p.icon" alt="" />
       Login with {{ p.label }}
@@ -40,5 +46,5 @@ async function login() {
     <p v-if="!password && !providers.length" class="error">
       Login is turned off on this ERP. Ask your administrator.
     </p>
-  </div>
+  </section>
 </template>

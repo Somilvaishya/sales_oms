@@ -1,22 +1,36 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from "vue";
-import Login from "./Login.vue";
+import Ask from "./Ask.vue";
 import OrderList from "./OrderList.vue";
 import OrderScreen from "./OrderScreen.vue";
 import PendingSheet from "./PendingSheet.vue";
+import PinSetup from "./PinSetup.vue";
+import Who from "./Who.vue";
 import { catalogue, syncItems } from "./catalogue";
+import { keepOpen, locked, locking, loggedIn, quick, reopen, watchIdle } from "./session";
 import { net, syncOrders } from "./store";
 
-const loggedIn = window.oms_user && window.oms_user !== "Guest";
-const open = ref(null); // null = list, {} = new order, {uuid} or {name} = existing order
+const open = ref(loggedIn ? reopen() : null); // null = list, {} = new order, {uuid} or {name} = existing order
 const sheet = ref(false);
+function close() {
+  keepOpen(null);
+  open.value = null;
+}
+
+// Offered once after a login with password; "Not now" is remembered on this tablet.
+const NO_PIN = `oms-no-pin:${window.oms_user}`;
+const setup = ref(quick.can_set && !quick.mine && !localStorage.getItem(NO_PIN));
+function endSetup() {
+  if (!quick.mine) localStorage.setItem(NO_PIN, "1");
+  setup.value = false;
+}
 
 let timer = null;
 let running = false;
 let stopped = false;
 // One loop only: the "online" event may arrive while a round is already going.
 async function tick() {
-  if (running) return;
+  if (running || locked.value || locking.value) return again();
   running = true;
   clearTimeout(timer);
   try {
@@ -24,12 +38,17 @@ async function tick() {
     await syncItems();
   } finally {
     running = false;
-    if (!stopped) timer = setTimeout(tick, Math.max(5, catalogue.interval || 10) * 1000);
+    again();
   }
+}
+function again() {
+  clearTimeout(timer);
+  if (!stopped && !locked.value) timer = setTimeout(tick, Math.max(5, catalogue.interval || 10) * 1000);
 }
 const wentOffline = () => (net.online = false);
 onMounted(() => {
   if (!loggedIn) return;
+  watchIdle();
   window.addEventListener("online", tick);
   window.addEventListener("offline", wentOffline);
   tick();
@@ -43,8 +62,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Login v-if="!loggedIn || (net.auth && open === null)" />
+  <Who v-if="locked || (net.auth && open === null)" />
+  <PinSetup v-else-if="setup" @close="endSetup" />
   <PendingSheet v-else-if="sheet" @close="sheet = false" />
-  <OrderList v-else-if="open === null" @open="open = $event" @pending="sheet = true" />
-  <OrderScreen v-else :target="open" @close="open = null" />
+  <OrderList v-else-if="open === null" @open="open = $event" @pending="sheet = true" @pin="setup = true" />
+  <OrderScreen v-else :target="open" @close="close" @pin="setup = true" />
+  <Ask />
 </template>

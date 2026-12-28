@@ -1,0 +1,104 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-29 00:00:00.000000",
+ "modified": "2026-12-29 00:00:00.000000",
+ "description": "PINs of the order app on shared tablets. Delete a row to stop that PIN.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "in_create": 1,
+ "links": [],
+ "module": "Sales OMS",
+ "name": "OMS Quick Login",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "modified_by": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "delete": 1,
+   "report": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "field_order": [
+  "user",
+  "device",
+  "last_used",
+  "password_on",
+  "failures",
+  "tablet",
+  "pin_hash",
+  "password_mark"
+ ],
+ "fields": [
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "label": "User",
+   "options": "User",
+   "reqd": 1,
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "device",
+   "fieldtype": "Data",
+   "label": "Device",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "last_used",
+   "fieldtype": "Datetime",
+   "label": "Last Used",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "password_on",
+   "fieldtype": "Datetime",
+   "label": "Last ERP Login on this Tablet",
+   "read_only": 1
+  },
+  {
+   "fieldname": "failures",
+   "fieldtype": "Int",
+   "label": "Wrong PINs",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "tablet",
+   "fieldtype": "Data",
+   "label": "Tablet",
+   "read_only": 1,
+   "search_index": 1,
+   "in_standard_filter": 1,
+   "description": "The same on every row of one tablet. For a lost tablet, delete all its rows."
+  },
+  {
+   "fieldname": "pin_hash",
+   "fieldtype": "Small Text",
+   "label": "PIN Hash",
+   "hidden": 1,
+   "read_only": 1,
+   "print_hide": 1,
+   "report_hide": 1
+  },
+  {
+   "fieldname": "password_mark",
+   "fieldtype": "Data",
+   "label": "Password Mark",
+   "hidden": 1,
+   "read_only": 1,
+   "print_hide": 1,
+   "report_hide": 1
+  }
+ ],
+ "states": [],
+ "title_field": "user"
+}
