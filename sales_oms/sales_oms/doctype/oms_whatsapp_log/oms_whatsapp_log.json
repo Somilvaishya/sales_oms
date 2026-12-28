@@ -18,6 +18,7 @@
   "status",
   "reason",
   "message_id",
+  "version",
   "request_id"
  ],
  "fields": [
@@ -118,6 +119,14 @@
    "read_only": 1
   },
   {
+   "fieldname": "version",
+   "fieldtype": "Data",
+   "label": "Version",
+   "read_only": 1,
+   "hidden": 1,
+   "description": "When the order was last changed: a corrected one can be sent again at once."
+  },
+  {
    "fieldname": "request_id",
    "fieldtype": "Data",
    "label": "Request ID",
@@ -127,7 +136,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-29 05:00:00.000000",
+ "modified": "2026-12-29 05:30:00.000000",
  "modified_by": "Administrator",
  "module": "Sales OMS",
  "name": "OMS WhatsApp Log",
