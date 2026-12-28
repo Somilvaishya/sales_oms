@@ -34,6 +34,21 @@ def order(name: str):
 	download_pdf("Sales Order", name, format=order_format())
 
 
+def order_pdf(name: str) -> bytes:
+	return taken(lambda: order(name))
+
+
+def taken(make) -> bytes:
+	"""Frappe's PDF functions write into the reply. Take the file from there and leave the reply as it was."""
+	reply = frappe.local.response
+	frappe.local.response = frappe._dict(docs=[])
+	try:
+		make()
+		return frappe.local.response.filecontent
+	finally:
+		frappe.local.response = reply
+
+
 def report_pdf(html: str) -> bytes:
 	"""The PDF Desk makes of a report's page, with its repeated header and footer."""
 	if not shutil.which("wkhtmltopdf"):
@@ -42,8 +57,7 @@ def report_pdf(html: str) -> bytes:
 			"</head>", "<style>.print-heading { margin-top: 0 !important; }</style></head>", 1
 		)
 		return to_pdf(html, "chrome")
-	report_to_pdf(html, "Portrait")
-	return frappe.local.response.filecontent
+	return taken(lambda: report_to_pdf(html, "Portrait"))
 
 
 def to_pdf(html: str, first: str | None = None) -> bytes:

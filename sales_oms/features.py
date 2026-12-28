@@ -3,7 +3,7 @@
 import frappe
 from frappe.utils import cint
 
-from sales_oms import ledger
+from sales_oms import ledger, whatsapp
 
 
 def for_page() -> dict:
@@ -11,5 +11,6 @@ def for_page() -> dict:
 		return {}
 	return {
 		"ledger": ledger.available(),
+		"whatsapp": whatsapp.offered(),
 		"delivery_days": cint(frappe.get_cached_doc("OMS Settings").delivery_days),
 	}

@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 import { call } from "./api";
 import { customers } from "./catalogue";
 import Icon from "./Icon.vue";
+import { offers, openSend } from "./send";
 import { net } from "./store";
 
 defineEmits(["close"]);
@@ -56,7 +57,7 @@ watch([() => customers.list.length, () => net.online], load, { immediate: true }
           <tr v-for="p in shown" :key="p.name">
             <td><b>{{ p.customer_name }}</b><small>{{ p.territory }}</small></td>
             <td class="num">
-              <template v-if="net.online"><a v-for="y in years" :key="y.year" class="btn" :href="url(p.name, y.year)" target="_blank">{{ LABEL[y.year] }}</a></template>
+              <template v-if="net.online"><a v-for="y in years" :key="y.year" class="btn" :href="url(p.name, y.year)" target="_blank">{{ LABEL[y.year] }}</a><button v-if="offers.ledger && years.length" @click="openSend('ledger', p.name, p.customer_name)">WhatsApp</button></template>
             </td>
           </tr>
         </tbody>

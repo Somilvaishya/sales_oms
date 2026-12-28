@@ -9,7 +9,10 @@ class OMSSettings(Document):
 		if self.sync_seconds and cint(self.sync_seconds) < 5:
 			frappe.throw(_("Sync interval must be at least 5 seconds."))
 
+		from sales_oms import whatsapp
 		from sales_oms.api import item_uoms
+
+		whatsapp.check_settings(self)
 
 		uoms = item_uoms([row.item_code for row in self.items]) if self.items else {}
 		seen = set()

@@ -3,6 +3,7 @@
 import { ref } from "vue";
 import { call } from "./api";
 import { day } from "./format";
+import { offers, openSend } from "./send";
 import { net } from "./store";
 
 const props = defineProps({ customer: String, name: String });
@@ -37,6 +38,7 @@ const url = (year) => `/api/method/sales_oms.ledger.download?${new URLSearchPara
       <div v-for="y in years" :key="y.year" class="ledger-year">
         <a class="btn grow" :href="url(y.year)" target="_blank" @click="open = false"><span><b>{{ y.year === "current" ? "This year" : "Last year" }}</b><small>{{ day(y.from) }} to {{ day(y.to) }}</small></span></a>
       </div>
+      <button v-if="offers.ledger && years.length" @click="((open = false), openSend('ledger', customer, name))">Send on WhatsApp</button>
     </div>
   </div>
 </template>

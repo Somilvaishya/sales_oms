@@ -9,6 +9,7 @@ import Ledger from "./Ledger.vue";
 import Photo from "./Photo.vue";
 import { money, priceOf, rateOf, showsPrices } from "./prices";
 import { advice, adviceFor, switchesFor } from "./recommend";
+import { offers, openSend } from "./send";
 import { keepOpen } from "./session";
 import UserMenu from "./UserMenu.vue";
 import { blankOrder, cancel as cancelOrder, draftFor, fromServer, mine, missing, net, orders, persist as persistAll, push, touch, unsent } from "./store";
@@ -163,6 +164,10 @@ async function leave() {
     await Promise.race([save(), new Promise((r) => setTimeout(r, 1500))]);
   }
   emit("close");
+}
+async function whatsapp() {
+  if (!(await settle(""))) return;
+  if ((await save()) && order.value.name) openSend("order", order.value.name, order.value.customer_name);
 }
 async function print() {
   if (!(await settle(""))) return;
@@ -391,6 +396,7 @@ onBeforeUnmount(() => {
       </span>
       <button v-if="status === 'error' || status === 'local'" @click="save">Retry</button>
       <button :disabled="!order.items.length || !net.online" @click="print">PDF</button>
+      <button v-if="offers.order" :disabled="!order.items.length || !order.customer || !net.online" @click="whatsapp">WhatsApp</button>
       <Ledger v-if="features.ledger" :customer="order.customer" :name="order.customer_name" />
       <UserMenu @pin="$emit('pin')" />
     </header>

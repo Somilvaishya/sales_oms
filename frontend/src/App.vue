@@ -6,6 +6,8 @@ import OrderScreen from "./OrderScreen.vue";
 import PartyLedger from "./PartyLedger.vue";
 import PendingSheet from "./PendingSheet.vue";
 import PinSetup from "./PinSetup.vue";
+import Send from "./Send.vue";
+import { sheet as sendSheet } from "./send";
 import Who from "./Who.vue";
 import { catalogue, syncItems } from "./catalogue";
 import { keepOpen, locked, locking, loggedIn, quick, reopen, watchIdle } from "./session";
@@ -70,5 +72,6 @@ onBeforeUnmount(() => {
   <PartyLedger v-else-if="ledger" @close="ledger = false" />
   <OrderList v-else-if="open === null" @open="open = $event" @pending="sheet = true" @ledger="ledger = true" @pin="setup = true" />
   <OrderScreen v-else :target="open" @close="close" @pin="setup = true" />
+  <Send v-if="sendSheet.open && !locked" />
   <Ask />
 </template>

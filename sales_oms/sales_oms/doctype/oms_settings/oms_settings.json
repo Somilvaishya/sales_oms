@@ -39,7 +39,12 @@
   "weigh_stock",
   "weigh_sellers",
   "warehouse_section",
-  "warehouses"
+  "warehouses",
+  "whatsapp_section",
+  "whatsapp_account",
+  "whatsapp_column",
+  "whatsapp_order_template",
+  "whatsapp_ledger_template"
  ],
  "fields": [
   {
@@ -181,6 +186,33 @@
    "label": "Warehouses to Count",
    "options": "OMS Warehouse",
    "description": "Empty counts all of the company's warehouses, except goods in transit. Quantities of submitted orders not yet delivered are taken off."
+  },
+  {
+   "fieldname": "whatsapp_section",
+   "fieldtype": "Section Break",
+   "label": "WhatsApp",
+   "description": "Needs the Excom app with a WhatsApp account. Only templates that Meta approved and that have a document header can be chosen. Without a template its button is not shown."
+  },
+  {
+   "fieldname": "whatsapp_account",
+   "fieldtype": "Select",
+   "label": "WhatsApp Account"
+  },
+  {
+   "fieldname": "whatsapp_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "whatsapp_order_template",
+   "fieldtype": "Select",
+   "label": "Template for the Draft Order",
+   "description": "Variables: {{party}}, {{order}}, {{amount}}, {{delivery}}, {{sender}}, {{company}}, or {{1}} to {{6}} in this order."
+  },
+  {
+   "fieldname": "whatsapp_ledger_template",
+   "fieldtype": "Select",
+   "label": "Template for the Party Ledger",
+   "description": "Variables: {{party}}, {{period}}, {{sender}}, {{company}}, or {{1}} to {{4}} in this order. Needs Business Needed Solutions."
   }
  ],
  "issingle": 1
