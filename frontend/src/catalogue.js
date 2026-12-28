@@ -1,5 +1,7 @@
 import { reactive } from "vue";
 import { call } from "./api";
+import { syncPrices } from "./prices";
+import { syncAdvice } from "./recommend";
 import { net } from "./store";
 
 const KEY = "oms-catalogue";
@@ -11,9 +13,16 @@ export const customers = reactive({ list: JSON.parse(localStorage.getItem("oms-c
 // Party -> positions in `codes` of the items it buys most, for the order of the tiles.
 const USUAL = "oms-usual";
 const DAY = 24 * 60 * 60 * 1000;
-export const usual = reactive({ codes: [], parties: {}, ...JSON.parse(localStorage.getItem(USUAL) || "{}") });
+export const usual = reactive({ codes: [], parties: {}, bought: null, ...JSON.parse(localStorage.getItem(USUAL) || "{}") });
 export const usualOf = (customer) =>
   usual.user === window.oms_user ? (usual.parties[customer] || []).map((i) => usual.codes[i]) : [];
+
+// Never invoiced to this party before. Says nothing while the history or the item is not known.
+export function isFirst(customer, code) {
+  if (!customer || !usual.bought || usual.user !== window.oms_user) return false;
+  const at = usual.codes.indexOf(code);
+  return at >= 0 && !(usual.bought[customer] || []).includes(at);
+}
 
 const keep = () => localStorage.setItem(KEY, JSON.stringify(catalogue));
 let busy = false;
@@ -34,8 +43,10 @@ export async function syncItems() {
     keep();
     Object.assign(net, { online: true, auth: false });
     syncUsual(); // not awaited: orders must not wait for it
-    await keepPhotos();
+    syncPrices();
+    syncAdvice();
     if (Date.now() - customersAt > 10 * 60 * 1000) await syncCustomers();
+    await keepPhotos();
   } catch (e) {
     if (e.offline) net.online = false;
     if (e.auth) net.auth = true;
@@ -46,7 +57,7 @@ export async function syncItems() {
 
 // Once a day, or when the item list or the user changes. Without it the tiles are simply A to Z.
 async function syncUsual() {
-  const fresh = usual.user === window.oms_user && usual.stamp === catalogue.stamp && Date.now() - usual.at < DAY;
+  const fresh = usual.bought && usual.user === window.oms_user && usual.stamp === catalogue.stamp && Date.now() - usual.at < DAY;
   if (fresh || Date.now() - usualAsked < 10 * 60 * 1000) return;
   usualAsked = Date.now();
   const stamp = catalogue.stamp;

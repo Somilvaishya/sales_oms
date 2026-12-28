@@ -6,3 +6,6 @@
 # Patches added in this section will be executed after doctypes are migrated
 sales_oms.patches.add_oms_fields
 sales_oms.patches.mark_oms_orders
+sales_oms.patches.quick_login_defaults
+sales_oms.patches.recommend_defaults
+sales_oms.patches.add_oms_fields #discount

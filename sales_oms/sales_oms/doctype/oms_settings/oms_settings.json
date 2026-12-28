@@ -1,7 +1,7 @@
 {
  "actions": [],
  "creation": "2026-12-26 00:00:00.000000",
- "modified": "2026-12-26 03:00:00.000000",
+ "modified": "2026-12-29 05:00:00.000000",
  "doctype": "DocType",
  "engine": "InnoDB",
  "links": [],
@@ -25,7 +25,21 @@
   "location",
   "sync_seconds",
   "delivery_days",
-  "items"
+  "items",
+  "quick_section",
+  "quick_login",
+  "pin_days",
+  "idle_minutes",
+  "recommend_section",
+  "recommend",
+  "recent_months",
+  "history_years",
+  "recommend_column",
+  "weigh_party",
+  "weigh_stock",
+  "weigh_sellers",
+  "warehouse_section",
+  "warehouses"
  ],
  "fields": [
   {
@@ -38,9 +52,9 @@
   {
    "fieldname": "price_list",
    "fieldtype": "Link",
-   "label": "Price List",
+   "label": "Price List (this season)",
    "options": "Price List",
-   "description": "Used for new app orders. Leave empty to use ERPNext's default."
+   "description": "Its prices are shown in the app and used for every party's new orders, instead of the party's own price list. Empty shows no prices."
   },
   {
    "fieldname": "location",
@@ -60,14 +74,113 @@
   {
    "fieldname": "delivery_days",
    "fieldtype": "Int",
-   "label": "Delivery Days",
-   "default": "3"
+   "label": "Delivery Days (quick choice)",
+   "default": "3",
+   "non_negative": 1,
+   "description": "One of the buttons for the delivery date in the app, besides Tomorrow and 1 week. The sales person always has to choose a date."
   },
   {
    "fieldname": "items",
    "fieldtype": "Table",
    "label": "Items shown in the app",
    "options": "OMS Item"
+  },
+  {
+   "fieldname": "quick_section",
+   "fieldtype": "Section Break",
+   "label": "Quick Login on Shared Tablets"
+  },
+  {
+   "fieldname": "quick_login",
+   "fieldtype": "Check",
+   "label": "Allow a PIN after the first login",
+   "default": "1",
+   "description": "Each user logs in once on a tablet with the ERP password and sets a 4-digit PIN. For app users only, never for office users."
+  },
+  {
+   "fieldname": "pin_days",
+   "fieldtype": "Int",
+   "label": "Ask for the Password again after (days)",
+   "default": "7",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "idle_minutes",
+   "fieldtype": "Int",
+   "label": "Lock after (idle minutes)",
+   "default": "3",
+   "non_negative": 1,
+   "description": "0 never locks. Only for users who have a PIN on that tablet."
+  },
+  {
+   "fieldname": "recommend_section",
+   "fieldtype": "Section Break",
+   "label": "Recommendations"
+  },
+  {
+   "fieldname": "recommend",
+   "fieldtype": "Check",
+   "label": "Recommend items for the party",
+   "default": "1",
+   "description": "Recommended items come first in the app. Agents never see stock."
+  },
+  {
+   "fieldname": "recent_months",
+   "fieldtype": "Int",
+   "label": "Recent Months",
+   "default": "3",
+   "non_negative": 1,
+   "depends_on": "recommend",
+   "description": "What the party was billed in these months is shown with its quantity and recommended less."
+  },
+  {
+   "fieldname": "history_years",
+   "fieldtype": "Int",
+   "label": "Look Back (years)",
+   "default": "2",
+   "non_negative": 1,
+   "depends_on": "recommend"
+  },
+  {
+   "fieldname": "recommend_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "weigh_party",
+   "fieldtype": "Select",
+   "label": "Bought much before, little now",
+   "options": "Off\nLow\nMedium\nHigh",
+   "default": "High",
+   "depends_on": "recommend"
+  },
+  {
+   "fieldname": "weigh_stock",
+   "fieldtype": "Select",
+   "label": "Clear Stock",
+   "options": "Off\nLow\nMedium\nHigh",
+   "default": "Medium",
+   "depends_on": "recommend",
+   "description": "High before the end of a season."
+  },
+  {
+   "fieldname": "weigh_sellers",
+   "fieldtype": "Select",
+   "label": "Best Sellers",
+   "options": "Off\nLow\nMedium\nHigh",
+   "default": "Low",
+   "depends_on": "recommend"
+  },
+  {
+   "fieldname": "warehouse_section",
+   "fieldtype": "Section Break",
+   "depends_on": "recommend"
+  },
+  {
+   "fieldname": "warehouses",
+   "fieldtype": "Table",
+   "label": "Warehouses to Count",
+   "options": "OMS Warehouse",
+   "description": "Empty counts all of the company's warehouses, except goods in transit. Quantities of submitted orders not yet delivered are taken off."
   }
  ],
  "issingle": 1

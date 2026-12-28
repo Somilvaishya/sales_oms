@@ -13,6 +13,8 @@
     window.csrf_token = "{{ csrf_token }}";
     window.oms_user = {{ user | tojson }};
     window.oms_login = {{ login | tojson }};
+    window.oms_quick = {{ quick | tojson }};
+    window.oms_features = {{ features | tojson }};
   </script>
 </head>
 <body>

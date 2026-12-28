@@ -1,13 +1,16 @@
 import json
 import math
 import re
+from urllib.parse import unquote
 
 import frappe
 from erpnext.controllers.accounts_controller import get_taxes_and_charges
 from frappe import _
+from frappe.query_builder import Case
 from frappe.query_builder.functions import Count, Max
-from frappe.utils import add_days, add_years, cint, flt, getdate, now, today
+from frappe.utils import add_years, cint, flt, getdate, now, today
 
+from sales_oms import discount
 from sales_oms.install import ROLE
 from sales_oms.scope import check_customer, my_customers
 
@@ -19,8 +22,21 @@ USUAL_ITEMS = 20
 UUID = re.compile(r"[A-Za-z0-9-]{8,64}")
 
 
+class OtherUser(frappe.AuthenticationError):
+	"""Answers 401 like its parent, but Frappe does not end the session: the one who is logged in stays so."""
+
+
 def guard():
+	same_user()
 	frappe.only_for((ROLE, "System Manager"))
+
+
+def same_user():
+	"""On a shared tablet a page can be open for one user while another has logged in since, in another tab.
+	The app says whose page it is, so that one user's order is never saved as another's."""
+	page_user = frappe.get_request_header("X-OMS-User") if getattr(frappe.local, "request", None) else None
+	if page_user and unquote(page_user) != frappe.session.user:
+		frappe.throw(_("Another user has logged in on this tablet."), OtherUser)
 
 
 def settings():
@@ -121,16 +137,18 @@ def get_customers():
 @frappe.whitelist()
 def get_usual_items():
 	"""The items each of the user's parties was invoiced most often in the last two years, most
-	often first. Item codes only: no quantity, rate or amount leaves the invoices.
-	`parties` holds positions in `codes`, so the tablet can keep it for thousands of parties."""
+	often first, and in `bought` every item it was ever invoiced, for the First time buy tag.
+	Item codes only: no quantity, rate or amount leaves the invoices.
+	Both hold positions in `codes`, so the tablet can keep them for thousands of parties."""
 	guard()
 	listed = [row.item_code for row in settings().items]
 	mine = my_customers()
 	if not listed or (mine is not None and not mine):
-		return {"codes": [], "parties": {}}
+		return {"codes": [], "parties": {}, "bought": {}}
 
 	invoice = frappe.qb.DocType("Sales Invoice")
 	line = frappe.qb.DocType("Sales Invoice Item")
+	recent = Case().when(invoice.posting_date >= add_years(today(), -USUAL_YEARS), invoice.name)
 	query = (
 		frappe.qb.from_(line)
 		.join(invoice)
@@ -138,12 +156,11 @@ def get_usual_items():
 		.select(
 			invoice.customer,
 			line.item_code,
-			Count(invoice.name).distinct().as_("times"),
+			Count(recent).distinct().as_("times"),
 			Max(invoice.posting_date).as_("last"),
 		)
 		.where(invoice.docstatus == 1)
 		.where(invoice.is_return == 0)
-		.where(invoice.posting_date >= add_years(today(), -USUAL_YEARS))
 		.where(line.item_code.isin(listed))
 		.groupby(invoice.customer, line.item_code)
 	)
@@ -151,15 +168,20 @@ def get_usual_items():
 		query = query.where(invoice.customer.isin(list(mine)))
 
 	position = {code: i for i, code in enumerate(listed)}
-	parties = {}
+	parties, bought = {}, {}
 	for row in sorted(query.run(as_dict=True), key=lambda r: (r.times, str(r.last)), reverse=True):
+		if row.item_code not in position:
+			continue
+		bought.setdefault(row.customer, []).append(position[row.item_code])
 		codes = parties.setdefault(row.customer, [])
-		if len(codes) < USUAL_ITEMS and row.item_code in position:
+		if row.times and len(codes) < USUAL_ITEMS:
 			codes.append(position[row.item_code])
-	return {"codes": listed, "parties": parties}
+	return {"codes": listed, "parties": parties, "bought": bought}
 
 
 def order_payload(doc):
+	# The rate as booked, for the screen. Not when the order is in another currency than its price list.
+	same = doc.currency == doc.price_list_currency
 	return {
 		"name": doc.name,
 		"client_uuid": doc.oms_client_uuid,
@@ -169,6 +191,7 @@ def order_payload(doc):
 		"docstatus": doc.docstatus,
 		"modified": str(doc.modified),
 		"transaction_date": str(doc.transaction_date),
+		"discount_status": doc.oms_discount_status or "",
 		"items": [
 			{
 				"row": d.name,
@@ -177,6 +200,8 @@ def order_payload(doc):
 				"qty": d.qty,
 				"uom": d.uom,
 				"remarks": d.oms_delivery_remarks or "",
+				"rate": flt(d.rate) if same else 0,
+				"discount": flt(d.oms_discount),
 			}
 			for d in doc.items
 		],
@@ -201,6 +226,11 @@ def parse_order(order: str | dict):
 		if not math.isfinite(qty) or not 0 < qty <= MAX_QTY:
 			frappe.throw(_("Enter a quantity between 0 and {0} for {1}.").format(MAX_QTY, line["code"]))
 		line["qty"] = qty
+		if line.get("discount") is not None:
+			percent = flt(line["discount"], 2)
+			if not math.isfinite(percent) or not 0 <= percent < 100:
+				frappe.throw(_("Enter a discount between 0 and 99 for {0}.").format(line["code"]))
+			line["discount"] = percent
 		line["remarks"] = str(line.get("remarks") or "")[:MAX_REMARKS]
 	return data
 
@@ -235,12 +265,24 @@ def save_order(order: str | dict):
 		return store_order(data)
 
 
-def price_list_for(customer: str, default: str | None):
-	"""The party's own price list; OMS Settings' only when the party has none that can be used."""
-	own = frappe.db.get_value("Customer", customer, "default_price_list")
-	if own and frappe.db.get_value("Price List", {"name": own, "enabled": 1, "selling": 1}):
-		return own
-	return default
+def price_list_for(customer: str, season: str | None):
+	"""The season's price list from OMS Settings, for every party. The party's own one only when there is no
+	season list, or when the party is billed in another currency and has a list in it (export)."""
+	party = frappe.db.get_value(
+		"Customer", customer, ["default_price_list", "default_currency"], as_dict=True
+	)
+	own = party.default_price_list and frappe.db.get_value(
+		"Price List",
+		{"name": party.default_price_list, "enabled": 1, "selling": 1},
+		["name", "currency"],
+		as_dict=True,
+	)
+	if not own:
+		return season
+	if not season:
+		return own.name
+	abroad = own.currency == party.default_currency != frappe.db.get_value("Price List", season, "currency")
+	return own.name if abroad else season
 
 
 def set_location(doc, default: str | None):
@@ -354,7 +396,10 @@ def store_order(data: dict):
 			frappe.throw(
 				_("Order {0} was changed in the office. Load the office copy and edit again.").format(name)
 			)
-		delivery = data.get("delivery_date") or add_days(doc.transaction_date, cint(conf.delivery_days))
+		# Chosen by the sales person, never filled in here. A saved draft keeps the one it has.
+		delivery = data.get("delivery_date") or doc.delivery_date
+		if not delivery:
+			frappe.throw(_("Choose a delivery date to send this order."))
 		if getdate(delivery) < getdate(doc.transaction_date):
 			frappe.throw(_("Delivery date cannot be before the order date."))
 		doc.delivery_date = delivery
@@ -362,6 +407,7 @@ def store_order(data: dict):
 		existing = {d.name: d for d in doc.items}
 
 	uoms = item_uoms([line["code"] for line in lines])
+	lines_before = discount.signature(doc) if doc.name else None
 	doc.set("items", [])
 	for row in kept:
 		row.idx = len(doc.items) + 1
@@ -388,6 +434,14 @@ def store_order(data: dict):
 		added.append(row)
 
 	add_tax_rows(doc)
+	three = discount.three_discounts()
+	for line, row in zip(lines, added, strict=True):
+		# An older copy of the app sends no discount: leave what is there.
+		percent = line.get("discount")
+		if percent is not None and percent != flt(row.oms_discount):
+			discount.apply(row, percent, three)
+	discount.after_app_change(doc, lines_before)
+	doc.flags.from_oms = True
 	doc.save()
 	result = order_payload(doc)
 	if join:
@@ -458,7 +512,15 @@ def list_orders(txt: str = ""):
 	return frappe.get_list(
 		"Sales Order",
 		filters=filters,
-		fields=["name", "customer_name", "transaction_date", "docstatus", "total_qty", "oms_client_uuid"],
+		fields=[
+			"name",
+			"customer_name",
+			"transaction_date",
+			"docstatus",
+			"total_qty",
+			"oms_client_uuid",
+			"oms_discount_status",
+		],
 		order_by="modified desc",
 		limit_page_length=50,
 	)

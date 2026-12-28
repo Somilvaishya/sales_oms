@@ -281,7 +281,7 @@ app_license = "mit"
 
 
 required_apps = ["erpnext"]
-doctype_js = {"Customer": "public/js/customer.js"}
+doctype_js = {"Customer": "public/js/customer.js", "Sales Order": "public/js/sales_order.js"}
 has_permission = {
 	"Sales Order": "sales_oms.permissions.sales_order",
 	"Customer": "sales_oms.permissions.customer",
@@ -293,7 +293,11 @@ permission_query_conditions = {
 doc_events = {
 	"Sales Order": {
 		"before_insert": "sales_oms.events.sales_order_before_insert",
+		"validate": "sales_oms.events.sales_order_validate",
 		"before_submit": "sales_oms.events.sales_order_before_submit",
 	}
 }
 after_install = "sales_oms.install.after_install"
+
+on_session_creation = "sales_oms.quick.after_login"
+ignore_links_on_delete = ["OMS Quick Login"]

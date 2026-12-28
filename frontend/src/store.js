@@ -6,9 +6,21 @@ const KEY = "oms-orders";
 export const orders = reactive(JSON.parse(localStorage.getItem(KEY) || "{}"));
 export const net = reactive({ online: navigator.onLine, auth: false, sending: "" });
 
-export const persist = () => localStorage.setItem(KEY, JSON.stringify(orders));
+// Another user's orders are taken as last stored: their tab may have changed them since this page was opened.
+export const persist = () => {
+  const stored = Object.entries(JSON.parse(localStorage.getItem(KEY) || "{}")).filter(([, o]) => o.user !== window.oms_user);
+  const own = mine().map((o) => [o.client_uuid, o]);
+  localStorage.setItem(KEY, JSON.stringify(Object.fromEntries([...stored, ...own])));
+};
 export const unsent = (o) => o.rev > o.synced;
-export const complete = (o) => Boolean(o.customer && o.items.length && o.items.every((l) => Number(l.qty) > 0));
+// What keeps an order on the tablet, the first thing to do about it: "" when it can be sent.
+export const missing = (o) => {
+  if (!o.items.length) return "items";
+  if (!o.customer) return "party";
+  if (!o.items.every((l) => Number(l.qty) > 0)) return "qty";
+  return o.delivery_date ? "" : "date";
+};
+export const complete = (o) => !missing(o);
 export const mine = () => Object.values(orders).filter((o) => o.user === window.oms_user);
 export const newId = () =>
   crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -32,6 +44,7 @@ export function touch(order) {
 
 export function fromServer(res) {
   const old = orders[res.client_uuid];
+  res.items.forEach((r) => Object.assign(r, { rate_uom: r.uom, rate_discount: r.discount }));
   const order = { ...blankOrder(), ...res, updated: old?.updated || Date.now() };
   orders[order.client_uuid] = order;
   persist();
@@ -62,13 +75,16 @@ async function send(order) {
     }
     order.name = res.name;
     order.modified = res.modified;
+    order.discount_status = res.discount_status;
     // A date picked while this was on the way must not be undone.
     if (order.delivery_date === asked) order.delivery_date = res.delivery_date;
     // Take only the server's row ids, so typing done during the save is not overwritten.
     const used = new Set();
     for (const line of order.items) {
       const row = res.items.find((r) => !used.has(r.row) && r.code === line.code && r.uom === line.uom);
-      if (row) used.add((line.row = row.row));
+      if (!row) continue;
+      used.add((line.row = row.row));
+      Object.assign(line, { rate: row.rate, rate_uom: row.uom, rate_discount: row.discount });
     }
     order.synced = rev;
     order.error = "";
@@ -87,7 +103,11 @@ async function send(order) {
 
 // The party already had a draft, so the lines went into it: this order becomes that draft.
 function join(order, sent, res, rev) {
-  sent.forEach((line, i) => (line.row = res.joined[i]));
+  res.items.forEach((r) => Object.assign(r, { rate_uom: r.uom, rate_discount: r.discount }));
+  sent.forEach((line, i) => {
+    const row = res.items.find((r) => r.row === res.joined[i]);
+    Object.assign(line, { row: res.joined[i], rate: row?.rate, rate_uom: row?.uom, rate_discount: row?.discount });
+  });
   const rest = res.items.filter((r) => !res.joined.includes(r.row));
   const held = orders[res.client_uuid];
   // A copy of that draft with its own unsent changes is kept, and takes these lines too.
@@ -103,7 +123,7 @@ function join(order, sent, res, rev) {
   Object.assign(order, {
     client_uuid: res.client_uuid, name: res.name, modified: res.modified,
     delivery_date: res.delivery_date, order_date: res.transaction_date,
-    synced: rev, error: "",
+    synced: rev, error: "", discount_status: res.discount_status,
   });
   orders[res.client_uuid] = order;
 }
