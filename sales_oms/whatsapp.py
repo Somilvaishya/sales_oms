@@ -159,9 +159,12 @@ def unfit(kind: str, name: str) -> str:
 		return _("it has other variables than {0}").format(", ".join(known))
 	if len(names) > len(known):
 		return _("it has more than {0} variables").format(len(known))
-	says_order = "order" in names or "2" in names
-	if kind == ORDER and not says_order and "draft" not in (doc.template or "").lower():
+	# {{1}} and {{2}} fit both documents: the wording tells them apart.
+	says_draft = "order" in names or any(w in (doc.template or "").lower() for w in ("draft", "ड्राफ्ट"))
+	if kind == ORDER and not says_draft:
 		return _("it does not say that the order is a draft")
+	if kind == LEDGER and says_draft:
+		return _("it is about a draft order")
 	return ""
 
 
@@ -235,7 +238,7 @@ def prepare(kind: str, key: str, year: str):
 			frappe.throw(_("Choose the current or the previous fiscal year."))
 		days = f"{formatdate(period[1])} to {formatdate(period[2])}"
 		found = frappe._dict(customer=key, period=days, title=_("Ledger {0}").format(days), blocked="")
-		found.values = {"period": days, "company": ledger.settings().company}
+		found.says = {"period": days, "company": ledger.settings().company}
 		found.make = lambda: ledger.statement(key, year)
 	else:
 		doc = frappe.get_doc("Sales Order", key)
@@ -249,7 +252,7 @@ def prepare(kind: str, key: str, year: str):
 		found.title = _("Draft order {0}").format(key)
 		if doc.oms_discount_status == discount.PENDING:
 			found.blocked = _("Accounts must approve the discount of this order first. Then you can send it.")
-		found.values = {
+		found.says = {
 			"order": f"{key} (DRAFT)",
 			"amount": fmt_money(flt(doc.rounded_total) or doc.grand_total, currency=doc.currency),
 			"delivery": formatdate(doc.delivery_date),
@@ -259,7 +262,7 @@ def prepare(kind: str, key: str, year: str):
 	if not offered()[kind]:
 		frappe.throw(_("Sending this on WhatsApp is not set up."))
 	found.party = frappe.db.get_value("Customer", found.customer, "customer_name")
-	found.values |= {"party": found.party, "sender": sender}
+	found.says |= {"party": found.party, "sender": sender}
 	return found
 
 
@@ -268,7 +271,7 @@ def message(kind: str, found) -> tuple[str, list]:
 	name = frappe.get_cached_doc("OMS Settings").get(FIELD[kind])
 	values = []
 	for place in placeholders(template(name)):
-		value = found["values"][VARIABLES[kind][int(place) - 1] if place.isdigit() else place]
+		value = found.says[VARIABLES[kind][int(place) - 1] if place.isdigit() else place]
 		values.append(" ".join(str(value or "-").split()))
 	return name, values
 
