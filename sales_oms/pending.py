@@ -4,7 +4,7 @@ from frappe.contacts.doctype.address.address import get_address_display, get_def
 from frappe.utils import cint, flt, formatdate, today
 from frappe.utils.pdf import get_pdf
 
-from sales_oms.scope import check_customer, my_customers
+from sales_oms.scope import my_customers
 
 SPARE_ROWS = 8
 
@@ -17,7 +17,9 @@ def pending_lines(customer: str | None = None, include_drafts: int = 0, order: s
 		"status": ["not in", ["Closed", "Completed", "On Hold", "Cancelled"]],
 	}
 	if customer:
-		check_customer(customer)
+		# Whoever may open the customer may print its sheet, from Desk too. A user of the app
+		# alone is held to their own customers by the hook in permissions.py.
+		frappe.get_doc("Customer", customer).check_permission("read")
 		filters["customer"] = customer
 	else:
 		mine = my_customers()
