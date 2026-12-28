@@ -248,7 +248,13 @@ def prepare(kind: str, key: str, year: str):
 			frappe.throw(_("This order was not made in the order app."))
 		if doc.docstatus != 0:
 			frappe.throw(_("Order {0} is not a draft any more. The office sends it.").format(key))
-		found = frappe._dict(customer=doc.customer, sales_order=key, modified=str(doc.modified), blocked="")
+		found = frappe._dict(
+			customer=doc.customer,
+			sales_order=key,
+			modified=str(doc.modified),
+			created=doc.creation,
+			blocked="",
+		)
 		found.title = _("Draft order {0}").format(key)
 		if doc.oms_discount_status == discount.PENDING:
 			found.blocked = _("Accounts must approve the discount of this order first. Then you can send it.")
@@ -307,7 +313,9 @@ def get_options(document: str, key: str, year: str = ""):
 
 def earlier(kind: str, found) -> list:
 	"""The last sends of this very document, so that nobody sends it again without knowing."""
-	same = {"sales_order": found.sales_order} if kind == ORDER else {"period": found.period}
+	# ERPNext gives the number of a removed draft to the next one.
+	since = {"sent_on": [">=", found.created]}
+	same = {"sales_order": found.sales_order, **since} if kind == ORDER else {"period": found.period}
 	names = frappe.get_all(
 		LOG,
 		{"customer": found.customer, "document": LABEL[kind], **same},
