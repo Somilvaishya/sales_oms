@@ -1,0 +1,59 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 00:00:00.000000",
+ "modified": "2026-12-29 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "issingle": 1,
+ "links": [],
+ "module": "Sales OMS",
+ "name": "OMS Voice Settings",
+ "owner": "Administrator",
+ "modified_by": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "field_order": [
+  "enabled",
+  "sarvam_key",
+  "language",
+  "flow_model"
+ ],
+ "fields": [
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "default": "0",
+   "description": "Shows Speak on the order screen."
+  },
+  {
+   "fieldname": "sarvam_key",
+   "fieldtype": "Password",
+   "label": "Sarvam API Key",
+   "description": "Stays on the server. What people say is sent to Sarvam while Speak is on."
+  },
+  {
+   "fieldname": "language",
+   "fieldtype": "Select",
+   "label": "Language",
+   "options": "hi-IN\nen-IN\nauto\npa-IN\ngu-IN\nmr-IN\nbn-IN\nta-IN\nte-IN\nkn-IN\nml-IN",
+   "default": "hi-IN",
+   "description": "hi-IN also understands Hindi mixed with English."
+  },
+  {
+   "fieldname": "flow_model",
+   "fieldtype": "Data",
+   "label": "Flow Model",
+   "description": "Name of the Flow Model that helps with unclear phrases. Left empty, one is made with the Sarvam key on saving. Needs Frappe 16."
+  }
+ ],
+ "states": []
+}
