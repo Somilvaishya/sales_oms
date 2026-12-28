@@ -5,7 +5,8 @@ import re
 import frappe
 from erpnext.controllers.accounts_controller import get_taxes_and_charges
 from frappe import _
-from frappe.utils import add_days, cint, flt, getdate, now, today
+from frappe.query_builder.functions import Count, Max
+from frappe.utils import add_days, add_years, cint, flt, getdate, now, today
 
 from sales_oms.install import ROLE
 from sales_oms.scope import check_customer, my_customers
@@ -13,6 +14,8 @@ from sales_oms.scope import check_customer, my_customers
 MAX_LINES = 500
 MAX_QTY = 1_000_000
 MAX_REMARKS = 500
+USUAL_YEARS = 2
+USUAL_ITEMS = 20
 UUID = re.compile(r"[A-Za-z0-9-]{8,64}")
 
 
@@ -113,6 +116,47 @@ def get_customers():
 		order_by="customer_name",
 		limit_page_length=0,
 	)
+
+
+@frappe.whitelist()
+def get_usual_items():
+	"""The items each of the user's parties was invoiced most often in the last two years, most
+	often first. Item codes only: no quantity, rate or amount leaves the invoices.
+	`parties` holds positions in `codes`, so the tablet can keep it for thousands of parties."""
+	guard()
+	listed = [row.item_code for row in settings().items]
+	mine = my_customers()
+	if not listed or (mine is not None and not mine):
+		return {"codes": [], "parties": {}}
+
+	invoice = frappe.qb.DocType("Sales Invoice")
+	line = frappe.qb.DocType("Sales Invoice Item")
+	query = (
+		frappe.qb.from_(line)
+		.join(invoice)
+		.on(line.parent == invoice.name)
+		.select(
+			invoice.customer,
+			line.item_code,
+			Count(invoice.name).distinct().as_("times"),
+			Max(invoice.posting_date).as_("last"),
+		)
+		.where(invoice.docstatus == 1)
+		.where(invoice.is_return == 0)
+		.where(invoice.posting_date >= add_years(today(), -USUAL_YEARS))
+		.where(line.item_code.isin(listed))
+		.groupby(invoice.customer, line.item_code)
+	)
+	if mine is not None:
+		query = query.where(invoice.customer.isin(list(mine)))
+
+	position = {code: i for i, code in enumerate(listed)}
+	parties = {}
+	for row in sorted(query.run(as_dict=True), key=lambda r: (r.times, str(r.last)), reverse=True):
+		codes = parties.setdefault(row.customer, [])
+		if len(codes) < USUAL_ITEMS and row.item_code in position:
+			codes.append(position[row.item_code])
+	return {"codes": listed, "parties": parties}
 
 
 def order_payload(doc):
@@ -254,6 +298,9 @@ def store_order(data: dict):
 	conf = settings()
 	allowed = {row.item_code for row in conf.items}
 	name = frappe.db.get_value("Sales Order", {"oms_client_uuid": source})
+	if data.get("name") and not name:
+		# Cancelled from another tablet or deleted in the office: do not bring it back.
+		frappe.throw(_("Order {0} was cancelled.").format(data["name"]))
 	join = None if name else draft_to_join(data)
 
 	if name or join:
@@ -371,6 +418,30 @@ def get_order(name: str):
 		frappe.throw(_("This order was not made in the order app."))
 	check_customer(doc.customer)
 	return order_payload(doc)
+
+
+@frappe.whitelist(methods=["POST"])
+def cancel_order(name: str, modified: str):
+	"""Remove a draft made in the app. `modified` is the copy the tablet shows: anything newer has
+	changes the salesperson has not seen, so it is refused. Frappe keeps a copy in Deleted Document."""
+	guard()
+	if not frappe.db.exists("Sales Order", name):
+		return  # Already gone: the reply to an earlier request was lost.
+	doc = frappe.get_doc("Sales Order", name, for_update=True)
+	check_customer(doc.customer)
+	if not doc.oms_client_uuid:
+		frappe.throw(_("This order was not made in the order app."))
+	if doc.docstatus != 0:
+		frappe.throw(_("Order {0} is already submitted. Ask the office to cancel it.").format(name))
+	doc.check_permission("write")
+	if str(doc.modified) != str(modified):
+		frappe.throw(
+			_("Order {0} was changed after you opened it. Load the office copy and check it first.").format(
+				name
+			)
+		)
+	# The app's role has no delete right on Sales Order; the checks above are the right to do this.
+	frappe.delete_doc("Sales Order", name, ignore_permissions=True)
 
 
 @frappe.whitelist()

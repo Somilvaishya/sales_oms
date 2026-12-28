@@ -41,7 +41,8 @@ small { display: block; color: #475569; font-size: 14px; }
 .qty { width: 72px; text-align: center; font-size: 20px; font-weight: 700; }
 .line select { max-width: 100px; }
 .del { color: #b91c1c; margin-left: 4px; }
-.order footer { display: flex; justify-content: space-between; padding: 12px; border-top: 2px solid #0b3d91; font-weight: 700; }
+.cancel { color: #b91c1c; }
+.order footer { display: flex; justify-content: space-between; align-items: center; padding: 12px; border-top: 2px solid #0b3d91; font-weight: 700; }
 .ghost { position: fixed; transform: translate(-50%, -120%); pointer-events: none; background: #0b3d91; color: #fff; padding: 8px 12px; border-radius: 4px; z-index: 10; }
 .orders { width: 100%; border-collapse: collapse; }
 .orders th, .orders td { text-align: left; padding: 4px 10px; height: 56px; border-bottom: 1px solid #e2e8f0; }

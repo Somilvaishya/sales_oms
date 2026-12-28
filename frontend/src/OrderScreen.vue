@@ -1,8 +1,8 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { call } from "./api";
-import { catalogue, customers } from "./catalogue";
-import { blankOrder, complete, draftFor, fromServer, mine, net, orders, persist as persistAll, push, touch, unsent } from "./store";
+import { catalogue, customers, usualOf } from "./catalogue";
+import { blankOrder, cancel as cancelOrder, complete, draftFor, fromServer, mine, net, orders, persist as persistAll, push, touch, unsent } from "./store";
 
 const props = defineProps({ target: Object });
 const emit = defineEmits(["close"]);
@@ -19,10 +19,13 @@ let timer = null;
 const broken = reactive({});
 const search = ref("");
 const group = ref("");
+// The party's usual items first, then the rest A to Z.
+const rank = computed(() => new Map(usualOf(order.value.customer).map((code, i) => [code, i])));
+const place = (item) => rank.value.get(item.code) ?? Number.MAX_SAFE_INTEGER;
 const all = computed(() =>
   Object.values(catalogue.items)
     .map((i) => ({ ...i, find: `${i.code} ${i.name}`.toLowerCase() }))
-    .sort((a, b) => a.name.localeCompare(b.name)),
+    .sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name)),
 );
 const groups = computed(() => [...new Set(all.value.map((i) => i.group))].sort());
 const shown = computed(() => {
@@ -58,6 +61,26 @@ const status = computed(() => {
   if (o.error) return "error";
   return net.online ? "pending" : "local";
 });
+
+const cancelling = ref(false);
+async function drop() {
+  const o = order.value;
+  const what = `${o.customer_name || "no party"}, ${o.items.length} items`;
+  if (!confirm(`Remove this order (${what})?${o.name ? " It is removed from ERPNext too." : ""}`)) return;
+  clearTimeout(timer);
+  cancelling.value = true;
+  try {
+    await cancelOrder(o);
+    emit("close");
+  } catch (e) {
+    if (e.offline) {
+      net.online = false;
+      alert("The order is not cancelled. Cancelling needs a connection.");
+    } else if (e.auth) net.auth = true;
+    else o.error = e.message;
+  }
+  cancelling.value = false;
+}
 
 async function leave() {
   await Promise.race([save(), new Promise((r) => setTimeout(r, 1500))]);
@@ -242,6 +265,7 @@ onBeforeUnmount(() => {
     </p>
     <p v-else-if="net.auth" class="banner">Your login has ended. Go back and login again; this order is kept.</p>
     <p v-else-if="!net.online" class="banner warn">No internet. This order is kept on the tablet and sent when it returns.</p>
+    <p v-else-if="order.name && !order.items.length && !loading" class="banner warn">ERPNext still has this order. Add an item, or tap Cancel order to remove it.</p>
     <p v-else-if="order.items.length && !order.customer && !finding" class="banner warn">Select a party to save this order.</p>
     <p v-else-if="joined" class="banner">This party already has an open order ({{ joined }}). Items are added to it.</p>
     <p v-else-if="missingQty" class="banner warn">Enter a quantity for every item to save this order.</p>
@@ -286,7 +310,11 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <p v-if="removed" class="undo">{{ removed.line.name }} removed <button @click="undo">Undo</button></p>
-        <footer><span>{{ order.items.length }} items</span><span>Total qty: {{ total }}</span></footer>
+        <footer>
+          <span>{{ order.items.length }} items</span>
+          <button v-if="order.name || order.items.length" class="cancel" :disabled="cancelling || finding" @click="drop">Cancel order</button>
+          <span>Total qty: {{ total }}</span>
+        </footer>
       </section>
     </main>
     <div v-if="ghost" class="ghost" :style="{ left: ghost.x + 'px', top: ghost.y + 'px' }">{{ catalogue.items[ghost.code]?.name }}</div>

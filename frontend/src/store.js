@@ -123,6 +123,18 @@ export async function draftFor(customer, current) {
   }
 }
 
+// Behind any save already on its way, so that save cannot bring the order back.
+export function cancel(order) {
+  const done = queue.then(async () => {
+    if (order.name) await call("sales_oms.api.cancel_order", { name: order.name, modified: order.modified || "" });
+    order.synced = order.rev; // nothing left to send
+    delete orders[order.client_uuid];
+    persist();
+  });
+  queue = done.catch(() => {});
+  return done;
+}
+
 // An order the server refused waits until it is edited, instead of being sent again and again.
 export async function syncOrders() {
   for (const order of mine()) {

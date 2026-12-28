@@ -5,6 +5,8 @@ A tablet app for taking sales orders into ERPNext (Frappe v15 and v16). It opens
 - Tap or hold-and-drag items, quantities, units and delivery remarks
 - Orders are kept on the tablet and sent on a timer, so they can be taken without a connection
 - App users cannot submit; the accounts team does
+- A draft can be cancelled from the tablet, unless it was changed after the tablet loaded it
+- The items a party was invoiced most often in the last two years come first
 - One open draft per party: further orders are added to it until it is submitted
 - Party-wise pending sheet, on screen and as PDF (also a button on Customer)
 

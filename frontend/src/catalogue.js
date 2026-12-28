@@ -8,9 +8,17 @@ const saved = JSON.parse(localStorage.getItem(KEY) || "null");
 export const catalogue = reactive({ items: {}, since: "", stamp: "", interval: 10, ...saved });
 export const customers = reactive({ list: JSON.parse(localStorage.getItem("oms-customers") || "[]") });
 
+// Party -> positions in `codes` of the items it buys most, for the order of the tiles.
+const USUAL = "oms-usual";
+const DAY = 24 * 60 * 60 * 1000;
+export const usual = reactive({ codes: [], parties: {}, ...JSON.parse(localStorage.getItem(USUAL) || "{}") });
+export const usualOf = (customer) =>
+  usual.user === window.oms_user ? (usual.parties[customer] || []).map((i) => usual.codes[i]) : [];
+
 const keep = () => localStorage.setItem(KEY, JSON.stringify(catalogue));
 let busy = false;
 let customersAt = 0;
+let usualAsked = 0;
 
 // First run fetches everything; later runs fetch only items changed since the last one.
 export async function syncItems() {
@@ -25,6 +33,7 @@ export async function syncItems() {
     Object.assign(catalogue, { items: next, since: res.server_time, stamp: res.settings_stamp, interval: res.sync_seconds });
     keep();
     Object.assign(net, { online: true, auth: false });
+    syncUsual(); // not awaited: orders must not wait for it
     await keepPhotos();
     if (Date.now() - customersAt > 10 * 60 * 1000) await syncCustomers();
   } catch (e) {
@@ -33,6 +42,19 @@ export async function syncItems() {
   } finally {
     busy = false;
   }
+}
+
+// Once a day, or when the item list or the user changes. Without it the tiles are simply A to Z.
+async function syncUsual() {
+  const fresh = usual.user === window.oms_user && usual.stamp === catalogue.stamp && Date.now() - usual.at < DAY;
+  if (fresh || Date.now() - usualAsked < 10 * 60 * 1000) return;
+  usualAsked = Date.now();
+  const stamp = catalogue.stamp;
+  try {
+    const res = await call("sales_oms.api.get_usual_items");
+    Object.assign(usual, { ...res, user: window.oms_user, stamp, at: Date.now() });
+    localStorage.setItem(USUAL, JSON.stringify(usual));
+  } catch {}
 }
 
 async function syncCustomers() {

@@ -60,6 +60,7 @@ async function logout() {
   }
   localStorage.removeItem("oms-list");
   localStorage.removeItem("oms-customers");
+  localStorage.removeItem("oms-usual");
   if (window.caches) for (const key of await caches.keys()) await caches.delete(key);
   location.reload();
 }
