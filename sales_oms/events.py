@@ -1,6 +1,9 @@
 import frappe
 from frappe import _
 
+from sales_oms import discount
+from sales_oms.permissions import app_only
+
 
 def sales_order_before_insert(doc, method=None):
 	"""Amending copies the app's order id, which must be unique. The id moves to the
@@ -9,9 +12,17 @@ def sales_order_before_insert(doc, method=None):
 		frappe.db.set_value("Sales Order", doc.amended_from, "oms_client_uuid", None, update_modified=False)
 
 
+def sales_order_validate(doc, method=None):
+	"""An app user may save drafts, but only as the app does it: through the general API they could set a rate."""
+	if not doc.flags.from_oms and app_only(frappe.session.user):
+		frappe.throw(_("Change this order in the order app."), frappe.PermissionError)
+	discount.validate(doc)
+
+
 def sales_order_before_submit(doc, method=None):
 	"""The app saves a line at rate 0 when the price list has no price for it.
 	Accounts must fill it in before the order can be submitted."""
+	discount.before_submit(doc)
 	if not doc.get("oms_client_uuid"):
 		return
 	missing = [
