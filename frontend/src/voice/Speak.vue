@@ -11,7 +11,7 @@ import { actionOf, discountOf, offOf, qtyOf, remarksOf, saidOff, targetOf, toCha
 import Card from "./Card.vue";
 import { canListenHere, listenHere } from "./device";
 import { listenCloud } from "./listen";
-import { completes, continues, indexItems, joined, likely, match } from "./match";
+import { clearer, completes, continues, indexItems, joined, likely, match } from "./match";
 import "./speak.css";
 
 const props = defineProps({ order: Object, items: Array });
@@ -251,8 +251,14 @@ async function begin(place) {
   loading.value = 0;
   state.value = "starting";
   last.value = null;
+  let newest = ""; // live text of this sentence
   const events = {
-    onText: (text, final) => !gone && calmly(final ? "final" : "live", () => hear(text, final)),
+    onText: (text, final) => {
+      if (gone) return;
+      const said = final && place === "device" ? clearer(index.value, newest, text) : text;
+      newest = final ? "" : text;
+      calmly(final ? "final" : "live", () => hear(said, final));
+    },
     onLoading: (part) => (loading.value = part),
     onStop: (why) => {
       state.value = "off";

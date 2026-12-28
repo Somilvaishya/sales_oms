@@ -408,6 +408,18 @@ export function joined(before, after, note) {
   return at < 0 ? `${open(before)} ${after}` : `${open(before.slice(0, at))} ${open(after)} ${before.slice(at).trim()}`;
 }
 
+// The model on the tablet reads a sentence again at its end, and at times that loses words: "gulal pink do box 5
+// percent" became "gulal pink though boxed per cent". `live` is what it read just before. It is taken when it says
+// more of an order and is not merely the beginning of the sentence.
+export function clearer(idx, live, final) {
+  const says = (text) => {
+    const { suggestions, off } = match(idx, text);
+    return suggestions.reduce((sum, s) => sum + 1 + !s.guessed + (s.off !== undefined), off ? 1 : 0);
+  };
+  const words = (text) => text.trim().split(/\s+/).length;
+  return live && words(live) >= words(final) * 0.75 && says(live) > says(final) ? live : final;
+}
+
 // `text` is one sentence, `lines` the order so far. Returns suggestions:
 // { action: add|set|remark|remove, options: [item, ...], qty, uom, remarks, noUnit },
 // `note`: a remark said without an item, for the one before; and `unclear`: a quantity was heard for something that is not recognised. A choice between items is not
