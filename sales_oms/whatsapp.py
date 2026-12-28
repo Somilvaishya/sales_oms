@@ -362,7 +362,9 @@ def send(document: str, key: str, recipient: str, request_id: str, year: str = "
 			"request_id": request_id,
 		}
 	)
-	# Two tablets, or the sheet opened twice: one after the other, and the second sees the first.
+	# Two tablets, or the sheet opened twice: one after the other, and the second sees the first. Making the PDF took
+	# seconds: a new transaction, so that this one does not go by what was there before.
+	frappe.db.commit()
 	frappe.db.get_value("Customer", found.customer, "name", for_update=True)
 	just_now = {
 		"customer": log.customer,
