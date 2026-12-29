@@ -5,7 +5,7 @@ import { initials } from "./format";
 import Icon from "./Icon.vue";
 import Login from "./Login.vue";
 import PinPad from "./PinPad.vue";
-import { enter, locked, quick, readPeople } from "./session";
+import { enter, fullLogin, locked, quick, readPeople, withLogin } from "./session";
 
 const person = ref(null);
 const password = ref(!quick.people.length);
@@ -30,7 +30,7 @@ function choose(p) {
 }
 function askPassword(p) {
   person.value = null;
-  hint.value = p ? `${p.name}, log in with your password once. Your PIN works again after that.` : "";
+  hint.value = p ? `${p.name}, log in ${withLogin} once. Your PIN works again after that.` : "";
   password.value = true;
 }
 async function check(pin) {
@@ -63,7 +63,7 @@ async function check(pin) {
       <span class="avatar big">{{ initials(person.name) }}</span>
       <h1>{{ person.name }}</h1>
       <PinPad :message="message" :wrong="wrong" :busy="busy" :round="round" @done="check" />
-      <button class="quiet" @click="askPassword(person)">Forgot PIN? Use password</button>
+      <button class="quiet" @click="askPassword(person)">Forgot PIN? Use {{ fullLogin }}</button>
     </section>
     <section v-else class="panel wide">
       <h1>Who is taking orders?</h1>
@@ -71,10 +71,10 @@ async function check(pin) {
         <button v-for="p in quick.people" :key="p.id" class="person" @click="choose(p)">
           <span class="avatar big">{{ initials(p.name) }}</span>
           <b>{{ p.name }}</b>
-          <small v-if="!p.ready">Password needed</small>
+          <small v-if="!p.ready">Login needed</small>
         </button>
       </div>
-      <button class="quiet" @click="askPassword(null)">Someone else? Log in with password</button>
+      <button class="quiet" @click="askPassword(null)">Someone else? Log in with {{ fullLogin }}</button>
     </section>
   </div>
 </template>

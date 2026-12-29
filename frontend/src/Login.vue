@@ -31,7 +31,7 @@ async function login() {
   <section class="panel login">
     <button v-if="back" class="quiet corner" aria-label="Back to names" @click="$emit('back')"><Icon name="back" /></button>
     <h1>Sales Orders</h1>
-    <p class="muted">{{ hint || "Log in with your ERP username and password" }}</p>
+    <p class="muted">{{ hint || (password ? "Log in with your ERP username and password" : "Log in to take orders") }}</p>
     <a v-for="p in providers" :key="p.name" class="btn social" :href="socialUrl(p.name)">
       <img v-if="p.icon" :src="p.icon" alt="" />
       Login with {{ p.label }}

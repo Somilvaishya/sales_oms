@@ -42,7 +42,7 @@ function again(why) {
   <div class="front">
     <section class="panel">
       <h1>Set your PIN</h1>
-      <p class="muted">Next time on this tablet, tap your name and enter the PIN. No password needed.</p>
+      <p class="muted">Next time on this tablet, tap your name and enter the PIN. No other login needed.</p>
       <PinPad :message="message" :wrong="wrong" :busy="busy" :round="round" @done="next" />
       <button class="quiet" @click="$emit('close')">Not now</button>
     </section>

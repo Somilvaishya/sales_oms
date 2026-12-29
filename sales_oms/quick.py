@@ -2,7 +2,8 @@
 
 - A PIN belongs to one user on one tablet. The tablet is known by a random cookie no script can read;
   only its hash is stored here.
-- It can be set only shortly after a login with the ERP password in the same session; no other login counts.
+- It can be set only shortly after a full login in the same session: with the ERP password, or through Keycloak
+  from this app, which then asks for the password (login.py). No other login counts.
 - It stops after 5 wrong tries, after some days, when the password changes and when the user is disabled or gets
   an office role. The next ERP login on that tablet makes it work again.
 - Only for users who work through this app alone (permissions.app_only), never for the office."""
@@ -19,7 +20,9 @@ from frappe.utils import add_days, cint, get_datetime, now_datetime
 from frappe.utils.password import get_encryption_key, passlibctx
 
 from sales_oms.api import same_user
-from sales_oms.permissions import app_only
+from sales_oms.install import ROLE
+from sales_oms.login import by_keycloak, full_login
+from sales_oms.permissions import OFFICE_ROLES, app_only
 
 DOCTYPE = "OMS Quick Login"
 COOKIE = "oms_tablet"
@@ -50,6 +53,24 @@ def eligible(user: str) -> bool:
 		and frappe.db.get_value("User", user, "enabled")
 		and app_only(user)
 	)
+
+
+def why_not(user: str) -> str:
+	"""Shown to a logged-in user who cannot have a PIN."""
+	if not cint(settings().quick_login):
+		return _("PIN login is switched off in OMS Settings.")
+	if user == "Administrator":
+		return _("Administrator cannot have a PIN.")
+	roles = set(frappe.get_roles(user))
+	if office := sorted(roles & OFFICE_ROLES):
+		return _("No PIN: your ERP user has the role {0}. PINs are only for order app users.").format(
+			", ".join(office)
+		)
+	if ROLE not in roles:
+		return _("No PIN: your ERP user does not have the role {0}.").format(ROLE)
+	if not full_login():
+		return _("No PIN: this ERP offers no login that asks for a password.")
+	return ""
 
 
 def password_mark(user: str) -> str:
@@ -96,10 +117,12 @@ def for_page() -> dict:
 		if eligible(row.user)
 	]
 	can = eligible(user)
+	why = "" if user == "Guest" else why_not(user)
 	return {
 		"people": sorted(people, key=lambda p: p["name"].lower()),
 		"name": "" if user == "Guest" else frappe.get_cached_value("User", user, "full_name"),
-		"allowed": can,
+		"allowed": can and not why,
+		"why": why,
 		"mine": can and any(row.user == user for row in rows),
 		"can_set": can and bool(frappe.cache.get_value(just_logged_in_key(), expires=True)),
 		"idle_minutes": cint(settings().idle_minutes),
@@ -119,9 +142,9 @@ def by_password(login_manager) -> bool:
 
 
 def after_login(login_manager=None):
-	"""Hook, on every new session. A login with the password renews this user's PIN on this tablet."""
+	"""Hook, on every new session. A full login renews this user's PIN on this tablet."""
 	user = frappe.session.user
-	if user == "Guest" or not by_password(login_manager):
+	if user == "Guest" or not (by_password(login_manager) or by_keycloak()):
 		return
 	if not app_only(user):
 		return
@@ -143,7 +166,10 @@ def set_pin(pin: str):
 	if frappe.session.data.get("impersonated_by") or not frappe.cache.get_value(
 		just_logged_in_key(), expires=True
 	):
-		frappe.throw(_("Log in with your password again to set a PIN."))
+		way = full_login()
+		if way == "password":
+			frappe.throw(_("Log in with your password again to set a PIN."))
+		frappe.throw(_("Log in with {0} again to set a PIN.").format(way))
 	pin = str(pin)
 	if not re.fullmatch(r"[0-9]{4}", pin):
 		frappe.throw(_("The PIN must be 4 digits."))

@@ -5,6 +5,11 @@ import { call } from "./api";
 import { complete, mine, missing, net, orders, syncOrders, unsent } from "./store";
 
 export const quick = reactive({ people: [], name: "", allowed: false, mine: false, can_set: false, idle_minutes: 0, ...window.oms_quick });
+// What a PIN needs once: the password, or on an ERP without passwords the name of its login (sales_oms/login.py).
+const ways = window.oms_login || {};
+const other = ways.password === false && (ways.providers?.find((p) => p.asks) || ways.providers?.[0]);
+export const fullLogin = other ? other.label : "password";
+export const withLogin = other ? `with ${other.label}` : "with your password";
 export const loggedIn = Boolean(window.oms_user && window.oms_user !== "Guest");
 export const locked = ref(!loggedIn);
 export const locking = ref(false);
