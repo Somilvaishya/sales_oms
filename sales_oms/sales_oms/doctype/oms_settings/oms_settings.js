@@ -25,4 +25,27 @@ function set_choices(frm) {
 	list("whatsapp_account", Object.keys(all));
 	list("whatsapp_order_template", templates.order);
 	list("whatsapp_ledger_template", templates.ledger);
+	explain(frm, "whatsapp_order_template", "order");
+	explain(frm, "whatsapp_ledger_template", "ledger");
+}
+
+// An empty list says why: which templates there are and what keeps each of them out.
+function explain(frm, field, kind) {
+	const all = frm.whatsapp_choices || {};
+	const account = frm.doc.whatsapp_account;
+	const mine = all[account];
+	let text = "";
+	if (!Object.keys(all).length) text = __("Excom has no active WhatsApp account.");
+	else if (!account) text = __("Choose the WhatsApp Account first.");
+	else if (!mine) text = __("This WhatsApp account is not active in Excom.");
+	else if (!mine.total) text = __("Excom has no templates of this account. Open the WhatsApp Templates list and press Sync from Meta.");
+	else if (!mine[kind].length) {
+		const rows = mine.why[kind].slice(0, 10).map(([name, why]) => `${name}: ${why}`);
+		if (mine.why[kind].length > 10) rows.push(__("and {0} more", [mine.why[kind].length - 10]));
+		text = [__("No template fits:"), ...rows].join("\n");
+	}
+	frm.whatsapp_help ??= {};
+	frm.whatsapp_help[field] ??= frappe.meta.get_docfield(frm.doctype, field, frm.docname).description || "";
+	const reason = frappe.utils.escape_html(text).replaceAll("\n", "<br>");
+	frm.set_df_property(field, "description", [reason && `<b>${reason}</b>`, frm.whatsapp_help[field]].filter(Boolean).join("<br>"));
 }

@@ -42,15 +42,24 @@ def accounts() -> list:
 	return frappe.get_all("Excom Channel Account", {"channel": "whatsapp", "status": "Active"}, pluck="name")
 
 
-def approved(account: str) -> list:
-	"""Names of the templates of this account that Meta approved."""
+def templates(account: str) -> list:
+	"""(name, status) of all templates of this account."""
 	linked = frappe.get_all(
 		"WhatsApp Template Linked Account", {"channel_account": account}, pluck="parent", distinct=True
 	)
 	either = {"whatsapp_account": account, "name": ["in", linked or [""]]}
 	return frappe.get_all(
-		"WhatsApp Templates", {"status": "APPROVED"}, or_filters=either, pluck="name", order_by="name"
+		"WhatsApp Templates",
+		or_filters=either,
+		fields=["name", "status"],
+		order_by="name",
+		limit_page_length=0,
 	)
+
+
+def approved(account: str) -> list:
+	"""Names of the templates of this account that Meta approved."""
+	return [row.name for row in templates(account) if row.status == "APPROVED"]
 
 
 def template(name: str):
@@ -176,9 +185,19 @@ def get_choices():
 		return None
 	found = {}
 	for account in accounts():
-		names = approved(account)
-		found[account] = {kind: [n for n in names if not unfit(kind, n)] for kind in LABEL}
+		rows = templates(account)
+		found[account] = {"total": len(rows), "why": {}}
+		for kind in LABEL:
+			why = {row.name: not_offered(kind, row) for row in rows}
+			found[account][kind] = [name for name, reason in why.items() if not reason]
+			found[account]["why"][kind] = [[name, reason] for name, reason in why.items() if reason]
 	return found
+
+
+def not_offered(kind: str, row) -> str:
+	if row.status != "APPROVED":
+		return _("Meta has not approved it (status: {0})").format(row.status or _("not sent"))
+	return unfit(kind, row.name)
 
 
 def check_settings(doc):
