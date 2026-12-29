@@ -4,6 +4,7 @@ import { call } from "./api";
 import { customers } from "./catalogue";
 import Icon from "./Icon.vue";
 import { net } from "./store";
+import { viewSheet } from "./view";
 
 defineEmits(["close"]);
 const text = ref("");
@@ -70,13 +71,9 @@ onMounted(async () => {
 });
 
 // The sheet of one order, from its row.
-const orderPdfUrl = (o) =>
-  `/api/method/sales_oms.pending.download?${new URLSearchParams({ order: o.name, include_drafts: o.draft ? 1 : 0 })}`;
-const pdfUrl = computed(() => {
-  const query = new URLSearchParams({ include_drafts: drafts.value ? 1 : 0 });
-  if (party.value) query.set("customer", party.value.name);
-  return `/api/method/sales_oms.pending.download?${query}`;
-});
+const viewOne = (o) => viewSheet(`Pending ${o.name}`, { order: o.name, include_drafts: o.draft ? 1 : 0 });
+const viewAll = () =>
+  viewSheet(`Pending ${party.value?.customer_name || "all parties"}`, { include_drafts: drafts.value ? 1 : 0, ...(party.value && { customer: party.value.name }) });
 </script>
 
 <template>
@@ -94,8 +91,7 @@ const pdfUrl = computed(() => {
         </ul>
       </div>
       <button v-if="party || listOpen" @click="pick(null)">All parties</button>
-      <a v-if="orders.length && net.online" class="btn primary download" :href="pdfUrl" target="_blank">Download PDF</a>
-      <button v-else class="primary download" disabled>Download PDF</button>
+      <button class="primary download" :disabled="!orders.length || !net.online" @click="viewAll">View PDF</button>
     </header>
     <p v-if="error" class="banner">{{ error }}</p>
     <div class="scroll page" @scroll.passive="onScroll">
@@ -108,7 +104,7 @@ const pdfUrl = computed(() => {
             <td>{{ o.date }} <span v-if="o.draft" class="status draft">Draft</span></td>
             <td class="num">{{ o.lines.length }}</td>
             <td class="num">{{ o.total }}</td>
-            <td class="num"><a v-if="net.online" class="btn" :href="orderPdfUrl(o)" target="_blank" @click.stop @keydown.enter.stop>PDF</a></td>
+            <td class="num"><button v-if="net.online" @click.stop="viewOne(o)" @keydown.enter.stop>PDF</button></td>
             <td class="num arrow"><Icon name="down" /></td>
           </tr>
           <tr v-if="opened.has(o.name)" class="detail">

@@ -5,6 +5,7 @@ import { call } from "./api";
 import { day } from "./format";
 import { offers, openSend } from "./send";
 import { net } from "./store";
+import { viewLedger } from "./view";
 
 const props = defineProps({ customer: String, name: String });
 const open = ref(false);
@@ -25,7 +26,6 @@ async function show() {
     message.value = e.offline ? "The ledger needs internet." : e.message;
   }
 }
-const url = (year) => `/api/method/sales_oms.ledger.download?${new URLSearchParams({ customer: props.customer, year })}`;
 </script>
 
 <template>
@@ -36,7 +36,7 @@ const url = (year) => `/api/method/sales_oms.ledger.download?${new URLSearchPara
       <p><b>{{ customer ? `Ledger of ${name}` : "Party ledger" }}</b></p>
       <p v-if="message" class="muted">{{ message }}</p>
       <div v-for="y in years" :key="y.year" class="ledger-year">
-        <a class="btn grow" :href="url(y.year)" target="_blank" @click="open = false"><span><b>{{ y.year === "current" ? "This year" : "Last year" }}</b><small>{{ day(y.from) }} to {{ day(y.to) }}</small></span></a>
+        <button class="grow" @click="((open = false), viewLedger(customer, y.year, name))"><span><b>{{ y.year === "current" ? "This year" : "Last year" }}</b><small>{{ day(y.from) }} to {{ day(y.to) }}</small></span></button>
       </div>
       <button v-if="offers.ledger && years.length" @click="((open = false), openSend('ledger', customer, name))">Send on WhatsApp</button>
     </div>

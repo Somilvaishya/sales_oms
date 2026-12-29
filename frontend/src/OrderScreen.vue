@@ -13,6 +13,7 @@ import { offers, openSend } from "./send";
 import { keepOpen } from "./session";
 import UserMenu from "./UserMenu.vue";
 import { blankOrder, cancel as cancelOrder, draftFor, fromServer, mine, missing, net, orders, persist as persistAll, push, touch, unsent } from "./store";
+import { viewOrder } from "./view";
 
 const Speak = defineAsyncComponent(() => import("./voice/Speak.vue")); // voice
 
@@ -172,7 +173,7 @@ async function whatsapp() {
 async function print() {
   if (!(await settle(""))) return;
   if (!(await save()) || !order.value.name) return;
-  window.open(`/api/method/sales_oms.prints.order?name=${encodeURIComponent(order.value.name)}`);
+  viewOrder(order.value.name);
 }
 
 // ---- lines

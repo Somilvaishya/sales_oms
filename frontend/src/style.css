@@ -222,3 +222,10 @@ small.price b { display: inline; font-size: 13px; color: var(--text); }
   .order { margin: 6px 12px 12px; }
 }
 @media (max-width: 900px) { .who-name { display: none; } }
+
+/* A PDF inside the app, above everything but a question */
+.viewer { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; background: #e2e8f0; }
+.viewer-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewer-pages { flex: 1; overflow: auto; padding: 12px; }
+.viewer-pages canvas { display: block; margin: 0 auto 12px; background: #fff; box-shadow: 0 1px 4px #0f172a33; }
+.zoom { font-size: 24px; line-height: 1; }

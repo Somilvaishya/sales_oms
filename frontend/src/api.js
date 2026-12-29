@@ -48,9 +48,34 @@ export async function call(method, args = {}, retried = false) {
       return call(method, args, true);
     }
   }
-  let message = body.exc_type || "The server refused the request";
+  throw fail(told(body));
+}
+function told(body) {
   try {
-    message = JSON.parse(JSON.parse(body._server_messages)[0]).message.replace(/<[^>]+>/g, "");
-  } catch {}
-  throw fail(message);
+    return JSON.parse(JSON.parse(body._server_messages)[0]).message.replace(/<[^>]+>/g, "");
+  } catch {
+    return body.exc_type || "The server refused the request";
+  }
+}
+
+// A PDF. A long pending sheet takes the server its time.
+export async function getFile(url, signal) {
+  const late = new AbortController();
+  const timer = setTimeout(() => late.abort(), 180000);
+  signal?.addEventListener("abort", () => late.abort());
+  try {
+    let res, file;
+    try {
+      res = await fetch(url, { headers: { Accept: "application/pdf, application/json", "X-OMS-User": encodeURIComponent(window.oms_user || "") }, cache: "no-store", signal: late.signal });
+      if (res.ok) file = await res.blob();
+    } catch {
+      throw fail("No connection to the server. Try again.", { offline: true });
+    }
+    if (file?.type.includes("pdf")) return file;
+    if ([502, 503, 504].includes(res.status)) throw fail("The server took too long. Try again.", { offline: true });
+    if (res.status === 401) throw fail("Your login has ended. Go back and log in again.", { auth: true });
+    throw fail(told(await res.json().catch(() => ({}))), { told: true });
+  } finally {
+    clearTimeout(timer);
+  }
 }

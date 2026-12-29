@@ -6,6 +6,7 @@ import { customers } from "./catalogue";
 import Icon from "./Icon.vue";
 import { offers, openSend } from "./send";
 import { net } from "./store";
+import { viewLedger } from "./view";
 
 defineEmits(["close"]);
 const STEP = 60;
@@ -28,7 +29,6 @@ function onScroll({ target }) {
 }
 
 const LABEL = { current: "This year", previous: "Last year" };
-const url = (customer, year) => `/api/method/sales_oms.ledger.download?${new URLSearchParams({ customer, year })}`;
 async function load() {
   const first = customers.list[0];
   if (!first || years.value.length || !net.online) return;
@@ -57,7 +57,7 @@ watch([() => customers.list.length, () => net.online], load, { immediate: true }
           <tr v-for="p in shown" :key="p.name">
             <td><b>{{ p.customer_name }}</b><small>{{ p.territory }}</small></td>
             <td class="num">
-              <template v-if="net.online"><a v-for="y in years" :key="y.year" class="btn" :href="url(p.name, y.year)" target="_blank">{{ LABEL[y.year] }}</a><button v-if="offers.ledger && years.length" @click="openSend('ledger', p.name, p.customer_name)">WhatsApp</button></template>
+              <template v-if="net.online"><button v-for="y in years" :key="y.year" @click="viewLedger(p.name, y.year, p.customer_name)">{{ LABEL[y.year] }}</button><button v-if="offers.ledger && years.length" @click="openSend('ledger', p.name, p.customer_name)">WhatsApp</button></template>
             </td>
           </tr>
         </tbody>

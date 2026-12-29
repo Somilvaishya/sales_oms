@@ -1,7 +1,7 @@
 """What to offer a party first, and what to offer instead of an item that is short.
 
-The order of the tiles weighs (OMS Settings, Off to High): what the party bought much of before and hardly buys
-now, stock that should move, and best sellers. What it was billed in the recent months goes down.
+The order of the tiles weighs (OMS Settings, Off to High): what the party bought before the recent months, stock
+that should move, and best sellers. What it was billed in the recent months is not recommended at all.
 
 Stock never leaves the server, not even as "low" or "out": the tablet gets one mixed number for each item."""
 
@@ -19,7 +19,7 @@ from sales_oms.prices import read as read_prices
 from sales_oms.scope import my_customers
 
 WEIGHTS = {"Off": 0, "Low": 1, "Medium": 2, "High": 3}
-PARTY_ITEMS = 40  # of the history of one party; keeps the tablet's copy small
+PARTY_ITEMS = 40  # of the earlier history of one party; keeps the tablet's copy small
 COVER_MONTHS = 12  # stock for a year or more is as pressing as it gets
 
 
@@ -155,11 +155,12 @@ def get_recommendations():
 				last = str(row.last)[:7] if old and row.last else ""
 				parties.setdefault(row.customer, []).append([position[row.item_code], old, last, new])
 	for customer, rows in parties.items():
-		parties[customer] = sorted(rows, key=lambda r: r[1] + r[3], reverse=True)[:PARTY_ITEMS]
+		# All of the recent ones: the tablet would recommend an item it does not know was just bought.
+		earlier = sorted((r for r in rows if not r[3]), key=lambda r: r[1], reverse=True)
+		parties[customer] = [r for r in rows if r[3]] + earlier[:PARTY_ITEMS]
 	return {
 		"on": 1,
 		"months": months,
-		"months_before": max(1, 12 * years - months),
 		"weigh_party": weight(conf.weigh_party),
 		"codes": codes,
 		"base": base,

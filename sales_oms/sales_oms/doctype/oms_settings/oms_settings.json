@@ -1,7 +1,7 @@
 {
  "actions": [],
  "creation": "2026-12-26 00:00:00.000000",
- "modified": "2026-12-29 12:00:00.000000",
+ "modified": "2026-12-29 14:00:00.000000",
  "doctype": "DocType",
  "engine": "InnoDB",
  "links": [],
@@ -145,7 +145,7 @@
    "default": "3",
    "non_negative": 1,
    "depends_on": "recommend",
-   "description": "What the party was billed in these months is shown with its quantity and recommended less."
+   "description": "What the party was billed in these months is not recommended to it, only what it bought before them."
   },
   {
    "fieldname": "history_years",
@@ -153,7 +153,8 @@
    "label": "Look Back (years)",
    "default": "2",
    "non_negative": 1,
-   "depends_on": "recommend"
+   "depends_on": "recommend",
+   "description": "How far back the party's earlier purchases count, up to the recent months."
   },
   {
    "fieldname": "recommend_column",
@@ -162,7 +163,7 @@
   {
    "fieldname": "weigh_party",
    "fieldtype": "Select",
-   "label": "Bought much before, little now",
+   "label": "Bought before the Recent Months",
    "options": "Off\nLow\nMedium\nHigh",
    "default": "High",
    "depends_on": "recommend"

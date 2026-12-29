@@ -5,6 +5,7 @@ import { call } from "./api";
 import Icon from "./Icon.vue";
 import { sheet } from "./send";
 import { net, newId } from "./store";
+import { viewLedger, viewOrder } from "./view";
 
 const { document: kind, key, name } = sheet.open;
 const year = ref(kind === "ledger" ? "current" : "");
@@ -45,11 +46,7 @@ const people = computed(() => {
   return [...recipients.map((r) => ({ value: r.number, title: [r.name, r.role].filter(Boolean).join(", ") || options.value.party, shown: r.shown })), ...own];
 });
 const to = computed(() => people.value.find((p) => p.value === chosen.value));
-const pdf = computed(() =>
-  kind === "order"
-    ? `/api/method/sales_oms.prints.order?name=${encodeURIComponent(key)}`
-    : `/api/method/sales_oms.ledger.download?${new URLSearchParams({ customer: key, year: year.value })}`,
-);
+const see = () => (kind === "order" ? viewOrder(key) : viewLedger(key, year.value, options.value.party || name));
 const WORD = { Sending: "On its way...", Sent: "Sent", Delivered: "Delivered", Read: "Read", Failed: "Not sent", Unclear: "Not sure if it was sent" };
 const at = (text) => new Date(text.replace(" ", "T").slice(0, 19)).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -147,7 +144,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="send-what">
           <div class="grow"><b>{{ options?.party || name }}</b><small>{{ options?.title }}</small></div>
-          <a v-if="options" class="btn" :href="pdf" target="_blank">See PDF</a>
+          <button v-if="options" @click="see">See PDF</button>
         </div>
         <p v-if="!options && !error" class="send-note">One moment...</p>
         <p v-if="error" class="send-note bad">{{ error }}</p>

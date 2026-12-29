@@ -6,7 +6,6 @@ import { catalogue } from "./catalogue";
 const KEY = "oms-recommend";
 const EVERY = 60 * 60 * 1000;
 const MOST = 12;
-const FAR_LESS = 0.7; // billed lately, but under 30% of its earlier pace
 const LARGEST = 1500000; // characters; the orders share this storage
 export const advice = reactive({ on: 0, ...JSON.parse(localStorage.getItem(KEY) || "{}") });
 let asked = 0;
@@ -40,24 +39,21 @@ export function adviceFor(customer) {
   const most = Math.max(1, ...[...bought.values()].map((b) => b.old));
   const best = new Set(advice.best);
   const tags = {};
-  const lately = new Set(); // has it already: not recommended, and after the other usual items
+  const lately = new Set(); // billed in the recent months: never recommended, and after the other usual items
   const scored = [];
   advice.codes.forEach((code, at) => {
     const item = catalogue.items[code];
     if (!item) return;
     const { old = 0, last = "", recent = 0 } = bought.get(at) || {};
-    // By the month, as the time before is longer. 0: as much as ever, 1: bought before and not at all now.
-    const less = old ? Math.max(0, 1 - recent / advice.months / (old / advice.months_before)) : 0;
-    const dropped = less >= FAR_LESS;
     if (recent) {
-      const now = `${say(item, recent)} in last ${advice.months} months`;
-      tags[code] = dropped ? { kind: "before", text: `${now}, before ${say(item, old)}` } : { kind: "recent", text: now };
-      if (!dropped) lately.add(code);
+      tags[code] = { kind: "recent", text: `${say(item, recent)} in last ${advice.months} months` };
+      lately.add(code);
+      return;
     }
-    else if (old) tags[code] = { kind: "before", text: `Bought ${say(item, old)}, ${month(last)}` };
+    if (old) tags[code] = { kind: "before", text: `Bought ${say(item, old)}, ${month(last)}` };
     else if (best.has(at)) tags[code] = { kind: "best", text: "Best seller" };
-    if (advice.base[at] === null || lately.has(code)) return;
-    const score = advice.base[at] + advice.weigh_party * less * (Math.log1p(old) / Math.log1p(most));
+    if (advice.base[at] === null) return;
+    const score = advice.base[at] + advice.weigh_party * (Math.log1p(old) / Math.log1p(most));
     if (score > 0) scored.push({ code, score });
   });
   scored.sort((a, b) => b.score - a.score);

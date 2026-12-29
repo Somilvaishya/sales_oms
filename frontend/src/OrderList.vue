@@ -5,6 +5,7 @@ import { day } from "./format";
 import Icon from "./Icon.vue";
 import { mine, missing, net, unsent } from "./store";
 import UserMenu from "./UserMenu.vue";
+import { viewOrder } from "./view";
 
 defineEmits(["open", "pending", "ledger", "pin"]);
 const features = window.oms_features || {};
@@ -56,8 +57,6 @@ const rows = computed(() => {
 });
 const waiting = computed(() => mine().filter(unsent).length);
 const todo = computed(() => mine().filter((o) => unsent(o) && missing(o)).length);
-const printUrl = (name) =>
-  `/api/method/sales_oms.prints.order?name=${encodeURIComponent(name)}`;
 </script>
 
 <template>
@@ -78,7 +77,7 @@ const printUrl = (name) =>
           <tr v-for="o in rows" :key="o.key" :class="{ so: o.docstatus === 0 }" @click="o.docstatus === 0 && $emit('open', { uuid: o.uuid, name: o.name })">
             <td><b>{{ o.customer_name }}</b><small>{{ o.name || "Not sent yet" }}</small></td><td>{{ day(o.date) }}</td>
             <td class="num">{{ o.qty }}</td><td><span class="status" :class="o.local ? (o.error ? 'error' : 'pending') : o.status.toLowerCase()">{{ o.status }}</span><small v-if="o.discount">Discount: {{ o.discount.toLowerCase() }}</small></td>
-            <td class="num"><a v-if="o.name && !o.local && net.online" class="btn" :href="printUrl(o.name)" target="_blank" @click.stop>PDF</a></td>
+            <td class="num"><button v-if="o.name && !o.local && net.online" @click.stop="viewOrder(o.name)">PDF</button></td>
           </tr>
         </tbody>
       </table>
