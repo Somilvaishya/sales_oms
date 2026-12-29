@@ -285,20 +285,53 @@ def price_list_for(customer: str, season: str | None):
 	return own.name if abroad else season
 
 
-def set_location(doc, default: str | None):
-	"""Sites that require a Location: take the company address from it too. Left alone,
-	ERPNext picks any address linked to the company, and one without a GSTIN refuses the order."""
-	if not doc.meta.has_field("location"):
-		return
-	doc.location = frappe.defaults.get_user_default("Location") or default
-	if not doc.location or not frappe.get_meta("Location").has_field("linked_address"):
-		return
-	address = frappe.db.get_value("Location", doc.location, "linked_address")
+def user_branch(conf) -> str | None:
+	"""The Cost Center for new orders of this user: their own default, else the one that stands for their
+	default Location, else the one in OMS Settings."""
+	meta = frappe.get_meta("Cost Center")
+	wanted = {"company": conf.company, "is_group": 0, "disabled": 0}
+	own = frappe.defaults.get_user_default("Cost Center")
+	found = own and frappe.db.get_value("Cost Center", {"name": own, **wanted})
+	location = frappe.defaults.get_user_default("Location")
+	if not found and location and meta.has_field("mirror_location"):
+		found = frappe.db.get_value("Cost Center", {"mirror_location": location, **wanted})
+	return found or conf.cost_center
+
+
+def linked(doctype: str, name: str | None, field: str) -> str | None:
+	if name and frappe.get_meta(doctype).has_field(field):
+		return frappe.db.get_value(doctype, name, field)
+
+
+def set_branch(doc, conf):
+	"""The branch of a new order and the company address that goes with it. Left alone, ERPNext picks any
+	address linked to the company, and one without a GSTIN refuses the order."""
+	address = None
+	if conf.cost_center:
+		doc.cost_center = user_branch(conf)
+		location = linked("Cost Center", doc.cost_center, "mirror_location")
+		address = linked("Cost Center", doc.cost_center, "linked_address")
+	else:
+		location = frappe.defaults.get_user_default("Location") or conf.location
+	if doc.meta.has_field("location"):
+		doc.location = location
+		address = address or linked("Location", location, "linked_address")
 	if not address:
 		return
 	doc.company_address = address
 	if doc.meta.has_field("company_gstin"):
 		doc.company_gstin = frappe.db.get_value("Address", address, "gstin")
+
+
+def branch_rows(doc, conf):
+	"""ERPNext gives item and tax rows the company's default Cost Center. They get the order's own, unless the
+	item has another one of its own."""
+	if not conf.cost_center or not doc.cost_center:
+		return
+	usual = frappe.get_cached_value("Company", doc.company, "cost_center")
+	for row in [*doc.items, *doc.taxes]:
+		if not row.cost_center or row.cost_center == usual:
+			row.cost_center = doc.cost_center
 
 
 def add_tax_rows(doc):
@@ -371,7 +404,7 @@ def store_order(data: dict):
 		price_list = price_list_for(data["customer"], conf.price_list)
 		if price_list:
 			doc.selling_price_list = price_list
-		set_location(doc, conf.location)
+		set_branch(doc, conf)
 
 	if join:
 		# The draft keeps its own lines and dates; this order's lines are added to it.
@@ -434,6 +467,7 @@ def store_order(data: dict):
 		added.append(row)
 
 	add_tax_rows(doc)
+	branch_rows(doc, conf)
 	three = discount.three_discounts()
 	for line, row in zip(lines, added, strict=True):
 		# An older copy of the app sends no discount: leave what is there.

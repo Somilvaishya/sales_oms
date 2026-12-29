@@ -9,6 +9,17 @@ class OMSSettings(Document):
 		if self.sync_seconds and cint(self.sync_seconds) < 5:
 			frappe.throw(_("Sync interval must be at least 5 seconds."))
 
+		if self.cost_center:
+			branch = frappe.db.get_value(
+				"Cost Center", self.cost_center, ["company", "is_group", "disabled"], as_dict=True
+			)
+			if branch.company != self.company or branch.is_group or branch.disabled:
+				frappe.throw(
+					_("Default Cost Center: choose an enabled one of {0} that is not a group.").format(
+						self.company
+					)
+				)
+
 		from sales_oms import whatsapp
 		from sales_oms.api import item_uoms
 

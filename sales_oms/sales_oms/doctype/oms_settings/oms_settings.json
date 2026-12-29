@@ -1,7 +1,7 @@
 {
  "actions": [],
  "creation": "2026-12-26 00:00:00.000000",
- "modified": "2026-12-29 05:00:00.000000",
+ "modified": "2026-12-29 12:00:00.000000",
  "doctype": "DocType",
  "engine": "InnoDB",
  "links": [],
@@ -22,6 +22,7 @@
  "field_order": [
   "company",
   "price_list",
+  "cost_center",
   "location",
   "sync_seconds",
   "delivery_days",
@@ -62,11 +63,19 @@
    "description": "Its prices are shown in the app and used for every party's new orders, instead of the party's own price list. Empty shows no prices."
   },
   {
+   "fieldname": "cost_center",
+   "fieldtype": "Link",
+   "label": "Default Cost Center",
+   "options": "Cost Center",
+   "description": "The branch of new orders, on the order and on its item and tax rows. The user's own default Cost Center wins. Used instead of a Location."
+  },
+  {
    "fieldname": "location",
    "fieldtype": "Link",
    "label": "Default Location",
    "options": "Location",
-   "description": "For sites that require a Location. The user's own default Location wins."
+   "depends_on": "eval:!doc.cost_center",
+   "description": "Only while no Default Cost Center is set, for sites that require a Location. The user's own default Location wins."
   },
   {
    "fieldname": "sync_seconds",

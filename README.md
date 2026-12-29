@@ -25,7 +25,7 @@ A tablet app for taking sales orders into ERPNext (Frappe v15 and v16). It opens
     bench build --app sales_oms
 
 Then, in **OMS Settings**: set the company, add the items to show, and optionally a price list,
-default location, sync interval and the delivery days offered as a quick choice. Give app users the **OMS User** role.
+default cost center (or location), sync interval and the delivery days offered as a quick choice. Give app users the **OMS User** role.
 
 On each **Sales Person**, pick the login in **OMS User**. That user sees the customers whose Sales Team
 has that Sales Person (or one below it). System Manager, Accounts Manager and Accounts User see all.

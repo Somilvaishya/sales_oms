@@ -1,5 +1,10 @@
 // The WhatsApp accounts and templates come from Excom (sales_oms/whatsapp.py); without it the section is not shown.
 frappe.ui.form.on("OMS Settings", {
+	setup(frm) {
+		frm.set_query("cost_center", () => ({
+			filters: { company: frm.doc.company, is_group: 0, disabled: 0 },
+		}));
+	},
 	refresh(frm) {
 		frm.toggle_display("whatsapp_section", false);
 		frappe.call("sales_oms.whatsapp.get_choices").then(({ message }) => {
