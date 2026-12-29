@@ -32,3 +32,15 @@ def sales_order_before_submit(doc, method=None):
 	]
 	if missing:
 		frappe.throw("<br>".join(missing), title=_("Enter the rate before submitting"))
+
+
+def delivery_note_before_insert(doc, method=None):
+	"""ERPNext drops the order's Cost Center when it makes a Delivery Note, and the cost of the goods would land
+	in the company's default one. Rows of an app order get it back; one that was chosen stays."""
+	usual = frappe.get_cached_value("Company", doc.company, "cost_center")
+	for row in doc.items:
+		if not row.get("so_detail") or (row.cost_center and row.cost_center != usual):
+			continue
+		if frappe.get_cached_value("Sales Order", row.against_sales_order, "oms_order"):
+			ordered = frappe.db.get_value("Sales Order Item", row.so_detail, "cost_center")
+			row.cost_center = ordered or row.cost_center

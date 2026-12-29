@@ -295,7 +295,8 @@ doc_events = {
 		"before_insert": "sales_oms.events.sales_order_before_insert",
 		"validate": "sales_oms.events.sales_order_validate",
 		"before_submit": "sales_oms.events.sales_order_before_submit",
-	}
+	},
+	"Delivery Note": {"before_insert": "sales_oms.events.delivery_note_before_insert"},
 }
 after_install = "sales_oms.install.after_install"
 
