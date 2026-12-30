@@ -66,6 +66,12 @@ const priced = computed(() => showsPrices(order.value.customer));
 const amount = (line) => rateOf(order.value.customer, line) * (Number(line.qty) || 0);
 const value = computed(() => order.value.items.reduce((sum, line) => sum + amount(line), 0));
 const unpriced = computed(() => order.value.items.filter((l) => !rateOf(order.value.customer, l)).length);
+// "1 Box = 24 Nos", for a unit that holds more than one.
+const holds = (line) => {
+  const item = catalogue.items[line.code];
+  const count = item?.uoms[line.uom] || 1;
+  return count === 1 ? "" : ` · 1 ${line.uom} = ${count} ${item.stock_uom}`;
+};
 const uomsOf = (line) => Object.keys(catalogue.items[line.code]?.uoms || { [line.uom]: 1 });
 
 // ---- saving: on the tablet at once, to the server 3 seconds after the last change and on leaving
@@ -435,13 +441,13 @@ onBeforeUnmount(() => {
       </section>
 
       <section class="order" :class="{ dropping: ghost }">
-        <Speak :key="keyOf(order)" :order="order" :items="all" @changed="changedLine" /><!-- voice -->
+        <Speak :key="keyOf(order)" :order="order" :items="all" @changed="changedLine" @undoable="canUndo" /><!-- voice -->
         <div ref="list" class="scroll grow lines">
           <p v-if="!order.items.length" class="hint">{{ order.customer ? "Tap items, or speak the order." : "Select a party to start." }}</p>
           <div v-for="(line, index) in order.items" :key="keyOf(line)" class="line" :class="{ lit: lit === keyOf(line) }">
             <Photo :code="line.code" zoom />
             <div class="row">
-              <div class="grow"><b>{{ line.name }}</b><small>{{ line.code }} <span v-if="isFirst(order.customer, line.code)" class="first">First time buy</span></small>
+              <div class="grow"><b>{{ line.name }}</b><small>{{ line.code }}{{ holds(line) }} <span v-if="isFirst(order.customer, line.code)" class="first">First time buy</span></small>
                 <small v-if="priced" class="price"><template v-if="rateOf(order.customer, line)">{{ money(rateOf(order.customer, line)) }} / {{ line.uom }} = <b>{{ money(amount(line)) }}</b></template><template v-else>No price</template></small></div>
               <div class="stepper">
               <button aria-label="Less" @click="step(line, -1)"><Icon name="minus" /></button>

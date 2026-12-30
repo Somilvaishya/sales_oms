@@ -15,12 +15,10 @@ import { clearer, completes, continues, indexItems, joined, likely, match } from
 import "./speak.css";
 
 const props = defineProps({ order: Object, items: Array });
-const emit = defineEmits(["changed"]);
+const emit = defineEmits(["changed", "undoable"]);
 
 const MOST = 40;
 const WAIT = 15000; // ms a quantity, remark or discount may come after its item
-const STAY = 6000; // ms a tapped card shows what was done, with Undo
-const CALM = 2500; // ms without a touch before cards move up
 const SETTLE = 350; // ms a card must have stood still to take a tap
 const KEEP = "oms-voice"; // so Speak is there without internet too
 const config = ref(JSON.parse(localStorage.getItem(KEEP) || "null"));
@@ -45,7 +43,6 @@ let refused = []; // cards dismissed: a sentence that goes on does not bring the
 
 // ---- nothing moves or changes under a finger
 let holding = false;
-let touched = 0;
 let moved = 0;
 let held = []; // what was heard meanwhile
 function calmly(kind, run) {
@@ -55,11 +52,9 @@ function calmly(kind, run) {
 }
 function press() {
   holding = true;
-  touched = Date.now();
 }
 function release() {
   if (!holding) return;
-  touched = Date.now();
   // After the click that belongs to this touch.
   setTimeout(() => {
     holding = false;
@@ -69,14 +64,6 @@ function release() {
   }, 60);
 }
 const settled = (card) => Date.now() - Math.max(card.since, moved) >= SETTLE;
-const sweeper = setInterval(() => {
-  const now = Date.now();
-  if (holding || now - touched < CALM) return;
-  const left = cards.value.filter((c) => !c.done || now - c.done.at < STAY);
-  if (left.length === cards.value.length) return;
-  cards.value = left;
-  moved = now;
-}, 1000);
 
 onMounted(async () => {
   window.addEventListener("pointerup", release);
@@ -90,7 +77,6 @@ onMounted(async () => {
 });
 onBeforeUnmount(() => {
   gone = true;
-  clearInterval(sweeper);
   window.removeEventListener("pointerup", release);
   window.removeEventListener("pointercancel", release);
   stop?.();
@@ -113,8 +99,8 @@ const sign = (c) => JSON.stringify([c.action, codesOf(c), c.qty, c.uom, saidOff(
 // The cards of a sentence are replaced, each in its own place, as more of it is heard.
 // `note` and `off` were said without an item.
 function show(text, id, suggestions, { note = "", off = null, more = false } = {}) {
-  const old = cards.value.filter((c) => c.sentence === id && !c.done);
-  const earlier = cards.value.filter((c) => c.sentence < id && !["remove", "all"].includes(c.action) && !c.done).reverse(); // newest first
+  const old = cards.value.filter((c) => c.sentence === id);
+  const earlier = cards.value.filter((c) => c.sentence < id && !["remove", "all"].includes(c.action)).reverse(); // newest first
   for (const c of more ? [] : cards.value) {
     delete c.later?.[id];
     delete c.laterOff?.[id];
@@ -171,7 +157,7 @@ function show(text, id, suggestions, { note = "", off = null, more = false } = {
     });
   const kept = new Map(fresh.filter((c) => old.some((o) => o.id === c.id)).map((c) => [c.id, c]));
   const added = fresh.filter((c) => !kept.has(c.id));
-  const places = cards.value.map((c) => (c.sentence !== id || c.done ? c : kept.get(c.id) || added.shift() || null));
+  const places = cards.value.map((c) => (c.sentence !== id ? c : kept.get(c.id) || added.shift() || null));
   if (places.includes(null)) moved = now;
   cards.value = [...places.filter(Boolean), ...added].slice(-MOST);
 }
@@ -191,7 +177,7 @@ function look(text, id, whole, final) {
   return read;
 }
 
-const understood = (id) => cards.value.some((c) => c.sentence === id || c.later?.[id] || c.laterOff?.[id] !== undefined);
+const understood = (id) => [...taken, ...refused].some((t) => t.sentence === id) || cards.value.some((c) => c.sentence === id || c.later?.[id] || c.laterOff?.[id] !== undefined);
 
 // Returns the sentence it was taken as.
 function hear(text, final) {
@@ -232,7 +218,7 @@ async function askModel(text, id) {
   const found = await call("sales_oms.voice.api.understand", { text, codes, lines }).catch(() => []);
   if (gone || !found?.length) return;
   calmly("more", () => {
-    const shown = cards.value.filter((c) => c.sentence === id && !c.done);
+    const shown = cards.value.filter((c) => c.sentence === id);
     const extra = found
       .filter((f) => catalogue.items[f.code] && !shown.some((c) => same(c, [f.code])))
       .map((f) => ({ action: f.action, options: [catalogue.items[f.code]], qty: f.qty || 1, uom: f.uom, noUnit: "", remarks: f.remarks, ...(f.discount && { off: f.discount }) }));
@@ -291,31 +277,35 @@ function readNote() {
   note.value = "";
 }
 
-// ---- one card. Dealt with, it stays in its place for a moment, as high as it was: the next one must not slip under
-// the finger.
-const waiting = computed(() => cards.value.filter((c) => !c.done));
+// ---- one card. Dealt with, it goes at once; Undo is in the one bar under the lines. `moved` keeps a second tap from
+// landing on the card that takes its place.
 const element = (card) => document.getElementById(`oms-card-${card.id}`);
-function finish(card, text, undo, left = false) {
-  card.height = element(card)?.offsetHeight;
-  const takeBack = () => {
+function finish(card, text, undo) {
+  const at = cards.value.findIndex((c) => c.id === card.id);
+  cards.value = cards.value.filter((c) => c.id !== card.id);
+  moved = Date.now();
+  emit("undoable", text, () => {
     undo();
-    card.done = null;
-    card.since = Date.now();
-  };
-  card.done = { text, left, undo: takeBack, at: Date.now() };
+    moved = Date.now();
+    cards.value = cards.value.toSpliced(Math.max(0, at), 0, { ...card, since: moved });
+  });
 }
 function dismiss(card) {
   if (!settled(card)) return;
   const entry = { sentence: card.sentence, codes: codesOf(card) };
   refused = [...refused, entry].slice(-20);
-  finish(card, `Left out: ${card.action === "all" ? "discount on the whole order" : card.options.map((o) => o.name).join(", ")}`, () => (refused = refused.filter((r) => r !== entry)), true);
+  finish(card, `Left out: ${card.action === "all" ? "discount on the whole order" : card.options.map((o) => o.name).join(", ")}`, () => (refused = refused.filter((r) => r !== entry)));
 }
 function takeOut(card, item) {
   const lines = props.order.items;
   const at = lines.findLastIndex((l) => l.code === item.code);
-  if (at < 0) return finish(card, `${item.name} is not in the order`, () => {}, true);
+  if (at < 0) return finish(card, `${item.name} is not in the order`, () => {});
   const [line] = lines.splice(at, 1);
-  finish(card, `Removed ${item.name}`, () => {
+  // The rest of the sentence must not ask to take it out once more.
+  const entry = { sentence: card.sentence, codes: codesOf(card) };
+  refused = [...refused, entry].slice(-20);
+  finish(card, `${item.name} removed`, () => {
+    refused = refused.filter((r) => r !== entry);
     lines.splice(at, 0, line);
     emit("changed", line);
   });
@@ -389,7 +379,7 @@ function measure() {
   const el = scroller.value;
   if (!el) return (below.value = 0);
   const edge = el.scrollTop + el.clientHeight - 60;
-  below.value = waiting.value.filter((c) => (element(c)?.offsetTop ?? 0) > edge).length;
+  below.value = cards.value.filter((c) => (element(c)?.offsetTop ?? 0) > edge).length;
 }
 watch(cards, () => nextTick(measure), { deep: true });
 </script>

@@ -1,7 +1,7 @@
 {
  "actions": [],
  "creation": "2026-12-26 00:00:00.000000",
- "modified": "2026-12-26 00:00:00.000000",
+ "modified": "2026-12-30 00:00:00.000000",
  "doctype": "DocType",
  "engine": "InnoDB",
  "links": [],
@@ -14,8 +14,7 @@
  "sort_order": "DESC",
  "field_order": [
   "item_code",
-  "item_name",
-  "default_uom"
+  "item_name"
  ],
  "fields": [
   {
@@ -25,7 +24,7 @@
    "options": "Item",
    "reqd": 1,
    "in_list_view": 1,
-   "columns": 4
+   "columns": 5
   },
   {
    "fieldname": "item_name",
@@ -34,16 +33,7 @@
    "fetch_from": "item_code.item_name",
    "read_only": 1,
    "in_list_view": 1,
-   "columns": 4
-  },
-  {
-   "fieldname": "default_uom",
-   "fieldtype": "Link",
-   "label": "Default UOM",
-   "options": "UOM",
-   "in_list_view": 1,
-   "columns": 2,
-   "description": "Must be the stock UOM or one of the item's own UOMs"
+   "columns": 5
   }
  ],
  "istable": 1

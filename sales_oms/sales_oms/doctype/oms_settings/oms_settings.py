@@ -21,19 +21,11 @@ class OMSSettings(Document):
 				)
 
 		from sales_oms import whatsapp
-		from sales_oms.api import item_uoms
 
 		whatsapp.check_settings(self)
 
-		uoms = item_uoms([row.item_code for row in self.items]) if self.items else {}
 		seen = set()
 		for row in self.items:
 			if row.item_code in seen:
 				frappe.throw(_("Row {0}: item {1} is listed twice.").format(row.idx, row.item_code))
 			seen.add(row.item_code)
-			if row.default_uom and row.default_uom not in uoms.get(row.item_code, ()):
-				frappe.throw(
-					_("Row {0}: {1} is not a unit of item {2}.").format(
-						row.idx, row.default_uom, row.item_code
-					)
-				)

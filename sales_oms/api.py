@@ -46,20 +46,30 @@ def settings():
 	return doc
 
 
+def has_print_uom() -> bool:
+	"""Business Needed Solutions gives an Item its Print UOM, say Carton: the unit it is ordered in first.
+	Without that app, or for an item without one, it is the item's Default Unit of Measure."""
+	return "business_needed_solutions" in frappe.get_installed_apps() and frappe.get_meta("Item").has_field(
+		"custom_print_uom"
+	)
+
+
 @frappe.whitelist()
 def get_items(since: str | None = None, settings_stamp: str | None = None):
 	"""Items listed in OMS Settings. With `since`, only the changed ones; `codes` is always
 	the full list so the tablet can drop items that were removed or disabled."""
 	guard()
 	conf = settings()
-	stamp = str(conf.modified)
+	print_uom = has_print_uom()
+	# Changes with the source of the units too, so that tablets fetch every item again.
+	stamp = f"{conf.modified} {'print' if print_uom else 'stock'} unit"
 	server_time = now()
 	if settings_stamp != stamp:
 		since = None
 
 	sync_seconds = max(5, cint(conf.sync_seconds) or 10)
-	rows = {row.item_code: row for row in conf.items}
-	if not rows:
+	listed = [row.item_code for row in conf.items]
+	if not listed:
 		return {
 			"sync_seconds": sync_seconds,
 			"items": [],
@@ -71,8 +81,9 @@ def get_items(since: str | None = None, settings_stamp: str | None = None):
 
 	items = frappe.get_all(
 		"Item",
-		filters={"name": ["in", list(rows)], "disabled": 0, "is_sales_item": 1, "has_variants": 0},
-		fields=["name", "item_name", "item_group", "image", "stock_uom", "modified"],
+		filters={"name": ["in", listed], "disabled": 0, "is_sales_item": 1, "has_variants": 0},
+		fields=["name", "item_name", "item_group", "image", "stock_uom", "modified"]
+		+ (["custom_print_uom"] if print_uom else []),
 		limit_page_length=0,
 	)
 	codes = [i.name for i in items]
@@ -93,7 +104,7 @@ def get_items(since: str | None = None, settings_stamp: str | None = None):
 	for i in changed:
 		factors = uoms.get(i.name, {})
 		factors.setdefault(i.stock_uom, 1.0)
-		default = rows[i.name].default_uom
+		default = i.get("custom_print_uom")
 		out.append(
 			{
 				"code": i.name,
